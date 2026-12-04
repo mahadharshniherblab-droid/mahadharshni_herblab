@@ -9,6 +9,7 @@ import { applyContent } from './lib/content.js';
 import './styles.css';
 
 // Keep hash navigation for the downloadable HTML and existing bookmarked URLs.
+// Force fresh asset hashes on redeploy (Cloudflare cache fix).
 const Router = location.protocol === 'file:' || location.hash.startsWith('#/') ? HashRouter : BrowserRouter;
 
 async function boot() {
