@@ -6,6 +6,7 @@ import ProductEditor from '../components/admin/ProductEditor.jsx';
 import IngredientEditor from '../components/admin/IngredientEditor.jsx';
 import HerbalDataEditor from '../components/admin/HerbalDataEditor.jsx';
 import OfferEditor from '../components/admin/OfferEditor.jsx';
+import ShippingSettingsEditor from '../components/admin/ShippingSettingsEditor.jsx';
 import { adminContent, adminLogin, adminSession, adminVerify } from '../api.js';
 import { applyContent } from '../lib/content.js';
 
@@ -23,10 +24,11 @@ function storeToken(token) {
 }
 
 const TABS = [
-  { key: 'price', label: 'Price' },
+  { key: 'price', label: 'Offer' },
   { key: 'products', label: 'Products' },
   { key: 'ingredients', label: 'Ingredients' },
   { key: 'herbal', label: 'Herbal data' },
+  { key: 'shipping', label: 'Shipping' },
   { key: 'offer', label: 'Seasonal offers' }
 ];
 
@@ -261,6 +263,7 @@ export default function Admin() {
             {tab === 'products' && <ProductEditor token={token} data={data} refresh={refresh} onExpired={signOut} />}
             {tab === 'ingredients' && <IngredientEditor token={token} data={data} refresh={refresh} onExpired={signOut} />}
             {tab === 'herbal' && <HerbalDataEditor token={token} data={data} refresh={refresh} onExpired={signOut} />}
+            {tab === 'shipping' && <ShippingSettingsEditor token={token} data={data} refresh={refresh} onExpired={signOut} />}
             {tab === 'offer' && <OfferEditor token={token} data={data} refresh={refresh} onExpired={signOut} />}
           </>
         )}

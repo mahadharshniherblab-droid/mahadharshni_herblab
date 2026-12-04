@@ -10,6 +10,7 @@ import { createSettingsStore } from './settings-store.js';
 import { publishTranslations } from './publish-translations.js';
 import { NAME_MODE, transliterateProductName, productNameToAllLanguages } from './product-names.js';
 import { translateList, translateProductFields, translateProductNotes, toAllLanguages, pairToAllLanguages } from './translate.js';
+import { DEFAULT_SHIPPING_THRESHOLD, DEFAULT_SHIPPING_FEE } from '../../../shared/shipping.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(here, '..', '..', 'data');
@@ -271,6 +272,16 @@ export function cheapestPricing(content) {
   return {
     regular: cheapest.price,
     currency: 'INR'
+  };
+}
+
+/** The real checkout threshold/fee, set in the Shipping tab (not just the display text). */
+export function shippingSettingsOf(content) {
+  const threshold = Number(content.shippingSettings?.threshold);
+  const fee = Number(content.shippingSettings?.fee);
+  return {
+    threshold: Number.isFinite(threshold) && threshold >= 0 ? Math.round(threshold) : DEFAULT_SHIPPING_THRESHOLD,
+    fee: Number.isFinite(fee) && fee >= 0 ? Math.round(fee) : DEFAULT_SHIPPING_FEE
   };
 }
 

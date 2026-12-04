@@ -11,7 +11,7 @@ export const LANGUAGES = [
 export const translations = {
   en: {
     tagline: 'Innovation starts here',
-    shippingPolicy: 'Free shipping above ₹1,000 | ₹80 shipping below ₹1,000',
+    shippingPolicy: 'Free shipping above ₹{threshold} | ₹{fee} shipping below ₹{threshold}',
     closeIngredient: 'Close',
     nature: { title: 'Goodness of Nature', body: 'From hibiscus petals to fenugreek seeds, discover the thirteen herbs that go into Keshdharshni hair oil.', previous: 'Previous slide', next: 'Next slide', pagesLabel: 'Ingredient pages', pageOf: 'Page {page} of {total}' },
     ingredientGroups: { hair: 'Hair oil', roll: 'Roll-on' },
@@ -217,7 +217,7 @@ export const translations = {
 
   ta: {
     tagline: 'புதுமை இங்கே தொடங்குகிறது',
-    shippingPolicy: '₹1,000க்கு மேல் இலவச டெலிவரி. ₹1,000 வரை டெலிவரி கட்டணம் ₹80.',
+    shippingPolicy: '₹{threshold}க்கு மேல் இலவச டெலிவரி. ₹{threshold} வரை டெலிவரி கட்டணம் ₹{fee}.',
     closeIngredient: 'மூடு',
     nature: { title: 'இயற்கையின் நன்மை', body: 'செம்பருத்தி இதழ்கள் முதல் வெந்தயம் வரை கேஷ்தர்ஷ்னி கூந்தல் எண்ணெயில் உள்ள பதின்மூன்று மூலிகைகளை அறியுங்கள்.', previous: 'முந்தைய பக்கம்', next: 'அடுத்த பக்கம்', pagesLabel: 'மூலப்பொருள் பக்கங்கள்', pageOf: 'பக்கம் {page} / {total}' },
     ingredientGroups: { hair: 'கூந்தல் எண்ணெய்', roll: 'ரோல்-ஆன்' },
@@ -423,7 +423,7 @@ export const translations = {
 
   te: {
     tagline: 'ఆవిష్కరణ ఇక్కడే మొదలవుతుంది',
-    shippingPolicy: '₹1,000 కంటే ఎక్కువ విలువైన ఆర్డర్లకు ఉచిత డెలివరీ. ₹1,000 వరకు డెలివరీ ఛార్జీ ₹80.',
+    shippingPolicy: '₹{threshold} కంటే ఎక్కువ విలువైన ఆర్డర్లకు ఉచిత డెలివరీ. ₹{threshold} వరకు డెలివరీ ఛార్జీ ₹{fee}.',
     closeIngredient: 'మూసివేయి',
     nature: { title: 'ప్రకృతి మేలు', body: 'మందార రేకుల నుంచి మెంతుల వరకు కేశధర్షిణి నూనెలోని పదమూడు మూలికలను తెలుసుకోండి.', previous: 'మునుపటి పేజీ', next: 'తదుపరి పేజీ', pagesLabel: 'పదార్థాల పేజీలు', pageOf: 'పేజీ {page} / {total}' },
     ingredientGroups: { hair: 'హెయిర్ ఆయిల్', roll: 'రోల్-ఆన్' },
@@ -629,7 +629,7 @@ export const translations = {
 
   hi: {
     tagline: 'नवाचार यहीं से शुरू होता है',
-    shippingPolicy: '₹1,000 से अधिक के ऑर्डर पर मुफ़्त डिलीवरी। ₹1,000 तक के ऑर्डर पर ₹80 डिलीवरी शुल्क।',
+    shippingPolicy: '₹{threshold} से अधिक के ऑर्डर पर मुफ़्त डिलीवरी। ₹{threshold} तक के ऑर्डर पर ₹{fee} डिलीवरी शुल्क।',
     closeIngredient: 'बंद करें',
     nature: { title: 'प्रकृति की अच्छाई', body: 'गुड़हल की पंखुड़ियों से लेकर मेथी के दानों तक, जानें केशधर्शनी हेयर ऑयल की तेरह जड़ी-बूटियों के बारे में।', previous: 'पिछली स्लाइड', next: 'अगली स्लाइड', pagesLabel: 'सामग्री पृष्ठ', pageOf: 'पृष्ठ {page} / {total}' },
     ingredientGroups: { hair: 'हेयर ऑयल', roll: 'रोल-ऑन' },

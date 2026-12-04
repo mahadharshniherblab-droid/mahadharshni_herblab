@@ -1,7 +1,7 @@
 import { shippingCharge } from '../../../shared/shipping.mjs';
 import { PRICING } from '../config/products.js';
 
-import { catalogueView, topOfferPercent, seasonalContent } from './content.js';
+import { catalogueView, topOfferPercent, seasonalContent, shippingSettingsOf } from './content.js';
 
 export function quoteOrder(items, content, returningCustomer) {
   const seasonalPercent = seasonalContent(content).offers.reduce((best, offer) =>
@@ -11,7 +11,7 @@ export function quoteOrder(items, content, returningCustomer) {
   // no PAID order yet gets the top-strip percentage; repeat customers get nothing.
   const seasonalRunning = seasonalPercent > 0;
   const percent = seasonalRunning ? seasonalPercent : (returningCustomer === false ? topOfferPercent(content) : 0);
-  return { ...quoteCart(items, catalogueView(content), percent), percent, discountType: seasonalRunning ? 'seasonal' : 'firstOrder' };
+  return { ...quoteCart(items, catalogueView(content), percent, shippingSettingsOf(content)), percent, discountType: seasonalRunning ? 'seasonal' : 'firstOrder' };
 }
 
 /**
@@ -19,7 +19,7 @@ export function quoteOrder(items, content, returningCustomer) {
  * @param {Array<{productId:string, qty:number}>} items
  * @param {Array<{id:string, slug:string, price?:number, offerPrice?:number, discountPercent?:number, size?:string, images?:object, i18n?:object, inStock?:boolean}>} catalogue
  */
-export function quoteCart(items, catalogue = [], percent = 0) {
+export function quoteCart(items, catalogue = [], percent = 0, shippingSettings = {}) {
   const lines = [];
   const errors = [];
 
@@ -52,7 +52,7 @@ export function quoteCart(items, catalogue = [], percent = 0) {
 
   const discount = Math.round(mrpTotal * percent / 100);
   const subtotal = mrpTotal - discount;
-  const shipping = shippingCharge(subtotal);
+  const shipping = shippingCharge(subtotal, shippingSettings);
 
   return {
     currency: PRICING.currency,

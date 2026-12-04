@@ -24,7 +24,7 @@ export default function PriceEditor({ token, data, refresh, onExpired }) {
 
   return (
     <div className="admin-panel">
-      <h2 className="admin-h2">Price</h2>
+      <h2 className="admin-h2">Offer</h2>
 
       <form className="admin-card" onSubmit={save}>
         <h3 className="admin-h3">First-order offer</h3>

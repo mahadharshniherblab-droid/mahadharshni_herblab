@@ -9,6 +9,31 @@ let loaded = EMPTY;
 
 export const getLoadedContent = () => loaded;
 
+/** The first active, image-bearing seasonal offer for the given language, or null when none is posted. */
+export function activeSeasonalOffer(lang) {
+  const list = Array.isArray(loaded.offers) ? loaded.offers : (loaded.offer ? [loaded.offer] : []);
+  const offer = list.find((o) => o?.image && o.active !== false);
+  if (!offer) return null;
+  const i18n = offer.i18n?.[lang] ?? offer.i18n?.en;
+  return {
+    title: i18n?.title || offer.title || '',
+    message: i18n?.message || offer.message || '',
+    percent: offer.percent > 0 ? offer.percent : 0,
+    image: offer.image
+  };
+}
+
+/** The owner's real free-shipping threshold/fee (Shipping settings tab), with safe defaults. */
+export function getShippingSettings() {
+  const saved = loaded.shippingSettings;
+  const threshold = Number(saved?.threshold);
+  const fee = Number(saved?.fee);
+  return {
+    threshold: Number.isFinite(threshold) && threshold >= 0 ? threshold : 1000,
+    fee: Number.isFinite(fee) && fee >= 0 ? fee : 80
+  };
+}
+
 export function applyContent(content) {
   if (!content || typeof content !== 'object') return loaded;
   loaded = { ...EMPTY, ...content };

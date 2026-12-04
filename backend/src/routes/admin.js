@@ -8,7 +8,8 @@ import { sendLoginCode } from '../services/mailer.js';
 import { uploadMedia } from '../services/media.js';
 import {
   getContent, updateContent, productsOf, ingredientGroupsOf, herbalDataOf,
-  offersOf, seasonalContent, catalogueView, cheapestPricing, topOfferPercent, productPricing, topOfferView } from '../services/content.js';
+  offersOf, seasonalContent, catalogueView, cheapestPricing, topOfferPercent, productPricing, topOfferView,
+  shippingSettingsOf } from '../services/content.js';
 
 export const adminRouter = Router();
 
@@ -44,6 +45,7 @@ const dashboardPayload = (content) => ({
   pricing: cheapestPricing(content),
   herbalData: herbalDataOf(content),
   about: content.about ?? null,
+  shippingSettings: shippingSettingsOf(content),
   ...seasonalContent(content),
   catalogue: catalogueView(content),
   ingredientGroups: ingredientGroupsOf(content)
@@ -154,6 +156,25 @@ adminRouter.put('/herbal-data', requireAdmin, async (req, res, next) => {
       if (req.body?.about) draft.about = { title: text(req.body.about.title, 160), message: text(req.body.about.message, 4000) };
     });
     res.json({ ok: true, herbalData: herbalDataOf(content), about: content.about ?? null });
+  } catch (e) { next(e); }
+});
+
+// ---------- shipping settings (the real checkout threshold/fee) ----------
+
+adminRouter.put('/shipping-settings', requireAdmin, async (req, res, next) => {
+  try {
+    const threshold = Math.round(Number(req.body?.threshold));
+    const fee = Math.round(Number(req.body?.fee));
+    if (!Number.isFinite(threshold) || threshold < 0) {
+      throw Object.assign(new Error('Enter a valid free-shipping threshold.'), { status: 400 });
+    }
+    if (!Number.isFinite(fee) || fee < 0) {
+      throw Object.assign(new Error('Enter a valid shipping fee.'), { status: 400 });
+    }
+    const content = await updateContent((draft) => {
+      draft.shippingSettings = { threshold, fee };
+    });
+    res.json({ ok: true, shippingSettings: shippingSettingsOf(content) });
   } catch (e) { next(e); }
 });
 

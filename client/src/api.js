@@ -68,6 +68,9 @@ export const adminSaveHerbalData = (body, token) =>
 export const adminSavePricing = (pricing, token) =>
   request('/api/admin/pricing', { method: 'PUT', headers: auth(token), body: JSON.stringify(pricing) });
 
+export const adminSaveShippingSettings = (settings, token) =>
+  request('/api/admin/shipping-settings', { method: 'PUT', headers: auth(token), body: JSON.stringify(settings) });
+
 export const adminCreateProduct = (body, token) =>
   request('/api/admin/products', { method: 'POST', headers: auth(token), body: JSON.stringify(body) });
 

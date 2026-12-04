@@ -3,10 +3,13 @@ import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useLang } from '../context/LangContext.jsx';
 import { useStore } from '../context/StoreContext.jsx';
+import { activeSeasonalOffer } from '../lib/content.js';
 
 export default function Toast() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const { toast, dismissToast, topOffer } = useStore();
+  const seasonal = activeSeasonalOffer(lang);
+  const off = seasonal?.percent || topOffer.percent;
 
   useEffect(() => {
     if (!toast) return;
@@ -20,7 +23,7 @@ export default function Toast() {
       {toast.img && <SafeImage src={toast.img} alt="" />}
       <div className="toast__body">
         <strong><span className="toast__check" aria-hidden="true">✓</span> {toast.text}</strong>
-        {topOffer.percent > 0 && <small>{t('fx.offerTitle', { off: topOffer.percent })} · {t('fx.firstOrder')}</small>}
+        {off > 0 && <small>{t('fx.offerTitle', { off })} · {seasonal ? (seasonal.title || t('seasonal.label')) : t('fx.firstOrder')}</small>}
         <Link to="/cart" onClick={dismissToast}>{t('fx.viewCart')} →</Link>
       </div>
       <button className="toast__close" onClick={dismissToast} aria-label={t('fx.close')}>×</button>

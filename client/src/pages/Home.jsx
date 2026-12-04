@@ -4,7 +4,7 @@ import { useLang } from '../context/LangContext.jsx';
 import { PRODUCT_ORDER } from '../data/products.js';
 import { SECTION_ROUTES } from '../lib/sections.js';
 import { reducedMotion } from '../lib/effects.js';
-import { getLoadedContent } from '../lib/content.js';
+import { getLoadedContent, getShippingSettings } from '../lib/content.js';
 import HeroLogo from '../components/HeroLogo.jsx';
 import SeasonalOffer from '../components/SeasonalOffer.jsx';
 import IngredientMarquee from '../components/IngredientMarquee.jsx';
@@ -15,7 +15,7 @@ import Ingredients from './Ingredients.jsx';
 import Contact from './Contact.jsx';
 
 export default function Home() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const location = useLocation();
   const navigationType = useNavigationType();
   const mounted = useRef(false);
@@ -26,6 +26,10 @@ export default function Home() {
     productsSuffix: herbal.productsSuffix ?? '',
     ingredients: herbal.ingredients ?? 20,
     ingredientsSuffix: herbal.ingredientsSuffix ?? '+'
+  };
+  const shippingVars = () => {
+    const s = getShippingSettings();
+    return { threshold: s.threshold.toLocaleString('en-IN'), fee: s.fee };
   };
 
   // Every menu item lands on its section of this one page, so the following sections
@@ -60,7 +64,7 @@ export default function Home() {
               <Link to="/shop" className="btn btn--gold btn--lg btn--shine">{t('hero.cta')} <span className="btn__arrow" aria-hidden="true">→</span></Link>
               <Link to="/ingredients" className="btn btn--ghost btn--lg">{t('nav.ingredients')}</Link>
             </div>
-            <p className="shipping-note">{t('shippingPolicy')}</p>
+            <p className="shipping-note">{t('shippingPolicy', shippingVars())}</p>
             <dl className="hero__stats">
               <div><dt>{t('hero.products')}</dt><dd><CountUp to={stats.products} suffix={stats.productsSuffix} /></dd></div>
               <div><dt>{t('hero.ingredients')}</dt><dd><CountUp to={stats.ingredients} suffix={stats.ingredientsSuffix} /></dd></div>

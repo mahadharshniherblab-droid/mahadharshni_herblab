@@ -5,7 +5,7 @@ import { quoteOrder } from './services/pricing.js';
 import { appendRow, updatePendingOrder, readRows, hasPaidOrder, storageMode } from './services/sheets.js';
 import {
   getContent, contentStorageMode, translateSeasonalContent, herbalDataOf,
-  catalogueView, cheapestPricing, topOfferPercent, topOfferView, translatedCatalogueView, translatedIngredientGroupsOf
+  catalogueView, cheapestPricing, topOfferPercent, topOfferView, translatedCatalogueView, translatedIngredientGroupsOf, shippingSettingsOf
 } from './services/content.js';
 import { adminRouter } from './routes/admin.js';
 import { paymentRouter } from './routes/payments.js';
@@ -67,6 +67,7 @@ app.get('/api/content', async (_req, res, next) => {
       topOffer: topOfferView(content),
       herbalData: herbalDataOf(content),
       about: content.about ?? null,
+      shippingSettings: shippingSettingsOf(content),
       catalogue,
       ingredientGroups,
       ...seasonal

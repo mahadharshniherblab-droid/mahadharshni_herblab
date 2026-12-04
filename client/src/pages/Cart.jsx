@@ -1,4 +1,5 @@
 import { productNote } from '../lib/product-notes.js';
+import { getShippingSettings } from '../lib/content.js';
 import SafeImage from '../components/SafeImage.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -85,7 +86,7 @@ export default function Cart() {
               <div className="sum-row"><span>{t('cart.mrpTotal')}</span><span>₹{quote.mrpTotal}</span></div>
               {quote.discount > 0 && <div className="sum-row sum-row--save"><span>{t(quote.discountType === 'seasonal' ? 'cart.seasonalDiscount' : 'cart.discount')}{quote.percent > 0 && ` (${quote.percent}%)`}</span><span>− ₹{quote.discount}</span></div>}
               <div className="sum-row"><span>{t('cart.shipping')}</span><span>{quote.shipping ? `₹${quote.shipping}` : t('cart.free')}</span></div>
-              <p className="shipping-note">{t('shippingPolicy')}</p>
+              <p className="shipping-note">{t('shippingPolicy', { threshold: getShippingSettings().threshold.toLocaleString('en-IN'), fee: getShippingSettings().fee })}</p>
                {quote.firstOrderEstimate && <p className="muted small">{t('cart.firstOrderEstimate')}</p>}
               <div className="sum-row sum-row--total"><span>{t('cart.total')}</span><span>₹{quote.total}</span></div>
             </>
