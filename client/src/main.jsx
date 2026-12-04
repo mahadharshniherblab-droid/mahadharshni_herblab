@@ -31,3 +31,5 @@ async function boot() {
 }
 
 boot();
+// cache-bust-v2
+if (typeof window !== 'undefined') { window.__mhBuildTag = 'v2'; }
