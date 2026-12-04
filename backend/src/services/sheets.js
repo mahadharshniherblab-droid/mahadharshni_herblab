@@ -3,12 +3,13 @@
 //   Customers: phone | name | email | language | createdAt
 //   Orders:    orderId | phone | itemsJson | total | status | paymentId | createdAt
 //   Enquiries: name | phone | email | message | createdAt
+//   Reviews:   slug | id | name | rating | text | createdAt
 import { google } from 'googleapis';
 
 export const SHEET_ID = process.env.GOOGLE_SHEET_ID;
 const useSheets = Boolean(SHEET_ID && process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL && process.env.GOOGLE_PRIVATE_KEY);
 
-const memory = { Customers: [], Orders: [], Enquiries: [] };
+const memory = { Customers: [], Orders: [], Enquiries: [], Reviews: [] };
 let cachedSheetsClient;
 
 export function sheetsClient() {

@@ -18,7 +18,7 @@ export default function HerbalDataEditor({ token, data, refresh, onExpired }) {
     try {
       await adminSaveHerbalData({ products, productsSuffix, ingredients, ingredientsSuffix }, token);
       await refresh();
-      setStatus('Herbal data saved. The home page numbers are updated.');
+      setStatus('Herbal data saved.');
     } catch (e) {
       if (e.status === 401) return onExpired();
       setError(e.message);

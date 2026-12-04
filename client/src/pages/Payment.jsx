@@ -2,12 +2,14 @@ import { useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useLang } from '../context/LangContext.jsx';
 import { useStore } from '../context/StoreContext.jsx';
+import { PRODUCT_CONTENT } from '../data/products.js';
 import { createPaymentOrder, verifyPayment } from '../api.js';
 import { loadRazorpay } from '../lib/razorpay.js';
+import CheckoutSteps from '../components/CheckoutSteps.jsx';
 
 export default function Payment() {
   const { state } = useLocation();
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const { clearCart } = useStore();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -21,7 +23,7 @@ export default function Payment() {
   }
   function finish(result) {
     if (!result.paid || !result.success) {
-      setMessage(result.message ?? 'Payment is awaiting confirmation. Please check payment status shortly.');
+      setMessage(result.message ?? t('payment.awaiting'));
       return;
     }
     setPaid(result);
@@ -54,22 +56,22 @@ export default function Payment() {
         amount: order.amount,
         currency: order.currency,
         name: 'Mahadharshni Herblab',
-        description: order.test_mode ? 'TEST PAYMENT - no real money' : 'Herbal products order',
+        description: order.test_mode ? t('payment.testDesc') : t('payment.orderDesc'),
         prefill: { name: state.customer.name, contact: '+91' + state.customer.phone },
         theme: { color: '#405125' },
         handler: async callback => {
           handled = true;
           remember({ callback });
-          setMessage('Confirming payment. Please keep this page open.');
+          setMessage(t('payment.confirming'));
           try { finish(await verifyPayment({ orderId: state.orderId, ...callback })); }
-          catch (error) { setMessage(error.message + ' Use the button below to check again; do not make a second payment.'); }
+          catch (error) { setMessage(error.message + ' ' + t('payment.checkAgainHint')); }
           finally { working.current = false; setBusy(false); }
         },
         modal: { ondismiss: () => {
           if (handled) return;
           working.current = false;
           setBusy(false);
-          setMessage('Checkout closed. No payment has been confirmed. You can check its status or try again.');
+          setMessage(t('payment.closed'));
         } }
       });
       modal.on('payment.failed', event => {
@@ -77,7 +79,7 @@ export default function Payment() {
         modal.close();
         working.current = false;
         setBusy(false);
-        setMessage(event.error?.description ?? 'Payment failed. Please try again.');
+        setMessage(event.error?.description ?? t('payment.failed'));
       });
       modal.open();
       modalOpen = true;
@@ -87,17 +89,20 @@ export default function Payment() {
   if (!state?.customer || !state?.quote) return <Navigate to="/cart" replace />;
   const { customer, quote } = state;
   if (paid) return <section className="section container center">
-    <h1>{paid.test_mode ? 'Test payment successful' : 'Payment successful'}</h1>
-    <p>{paid.test_mode ? 'This was a test transaction. No real money was collected and this is not a fulfilment order.' : 'Thank you. Your payment has been verified and your order is confirmed.'}</p>
-    <p>Order reference: {state.orderId}</p>
-    <p>Payment reference: {paid.payment_id}</p>
-    <Link className="btn btn--gold" to="/shop">Continue shopping</Link>
+    <h1>{paid.test_mode ? t('payment.testSuccessTitle') : t('payment.successTitle')}</h1>
+    <p>{paid.test_mode ? t('payment.testSuccessBody') : t('payment.successBody')}</p>
+    <p>{t('payment.orderRef')} {state.orderId}</p>
+    <p>{t('payment.paymentRef')} {paid.payment_id}</p>
+    <Link className="btn btn--gold" to="/shop">{t('payment.continueShopping')}</Link>
   </section>;
   return (
-    <section className="section container cart">
+    <section className="section container payment-page">
+      <CheckoutSteps current="payment" checkoutState={{ customer, orderId: state.orderId }} disabled={busy || locked} />
+      <h1 className="payment-page__title checkout-page-title">{t('payment.title')}</h1>
+      <div className="cart">
       <div className="cart__items">
-        <h1>{t('cart.address')}</h1>
-        <div className="admin-card">
+        <div className="admin-card payment-page__address">
+          <h2>{t('cart.address')}</h2>
           <strong>{customer.name}</strong>
           <address className="delivery-address">
             {customer.house}, {customer.street}<br />
@@ -116,16 +121,21 @@ export default function Payment() {
       </div>
       <aside className="cart__summary">
         <h2>{t('cart.priceDetails')}</h2>
-        {quote.lines.map(line => <div key={line.productId} className="sum-row"><span>{line.name} × {line.qty}</span><span>₹{line.lineTotal}</span></div>)}
+        {quote.lines.map(line => {
+          const localized = PRODUCT_CONTENT[line.productId]?.[lang];
+          const displayName = localized ? [localized.name, localized.type].filter(Boolean).join(' ') : line.name;
+          return <div key={line.productId} className="sum-row"><span>{displayName} × {line.qty}</span><span>₹{line.lineTotal}</span></div>;
+        })}
         <div className="sum-row"><span>{t('cart.mrpTotal')}</span><span>₹{quote.mrpTotal}</span></div>
         {quote.discount > 0 && <div className="sum-row sum-row--save"><span>{t(quote.discountType === 'seasonal' ? 'cart.seasonalDiscount' : 'cart.discount')} ({quote.percent}%)</span><span>− ₹{quote.discount}</span></div>}
         <div className="sum-row"><span>{t('cart.shipping')}</span><span>{quote.shipping ? '₹' + quote.shipping : t('cart.free')}</span></div>
         <div className="sum-row sum-row--total"><span>{t('cart.total')}</span><strong>₹{quote.total}</strong></div>
         <button className="btn btn--gold btn--block" disabled={busy} onClick={pay}>
-          {busy ? 'Processing…' : locked ? 'Check payment / retry' : 'Pay securely with Razorpay'}
+          {busy ? t('payment.processing') : locked ? t('payment.checkRetry') : t('payment.payNow')}
         </button>
         {message && <p className="admin-error" role="status">{message}</p>}
       </aside>
+      </div>
     </section>
   );
 }

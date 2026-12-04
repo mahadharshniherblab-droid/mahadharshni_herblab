@@ -19,7 +19,7 @@
       // Apply the saved dark/light choice before paint so the page does not flash.
       try {
         var savedTheme = localStorage.getItem('mh-theme');
-        document.querySelector('meta[name="theme-color"]').content = savedTheme === 'dark' ? '#000000' : '#F7F1E6';
+        document.querySelector('meta[name="theme-color"]').content = savedTheme === 'dark' ? '#121C14' : '#F7F1E6';
         document.documentElement.dataset.theme = savedTheme === 'dark' ? 'dark' : 'light';
       } catch (e) {}
     </script>

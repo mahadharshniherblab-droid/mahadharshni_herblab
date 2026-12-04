@@ -1,5 +1,7 @@
+import SafeImage from '../SafeImage.jsx';
 import { useState } from 'react';
 import { adminUpload } from '../../api.js';
+import { validateImage } from '../../lib/media.js';
 
 function readImageFile(file) {
   return new Promise((resolve, reject) => {
@@ -23,6 +25,7 @@ export function ImageField({ label, value, onChange, token, onError }) {
     setBusy(true);
     try {
       const dataUrl = await readImageFile(file);
+      await validateImage(dataUrl);
       const { url } = await adminUpload(dataUrl, token);
       onChange(url);
     } catch (error) {
@@ -36,7 +39,7 @@ export function ImageField({ label, value, onChange, token, onError }) {
     <div className="admin-image">
       <span className="admin-label">{label}</span>
       <div className="admin-image__row">
-        {value ? <img src={value} alt="" /> : <span className="admin-image__empty">No picture yet</span>}
+        {value ? <SafeImage src={value} alt="" /> : <span className="admin-image__empty">No picture yet</span>}
         <div className="admin-image__actions">
           <label className={'btn btn--ghost admin-upload' + (busy ? ' is-busy' : '')}>
             {busy ? 'Uploading…' : value ? 'Replace picture' : 'Upload picture'}

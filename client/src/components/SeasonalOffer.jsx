@@ -1,3 +1,4 @@
+import SafeImage from './SafeImage.jsx';
 import { useLang } from '../context/LangContext.jsx';
 import { getLoadedContent } from '../lib/content.js';
 
@@ -23,23 +24,27 @@ export default function SeasonalOffer() {
     <section className="section seasonal" id="seasonal-offer">
       <div className="container seasonal__inner">
         <p className="seasonal__label">{t('seasonal.label')}</p>
-        {offers.map((offer) => (
+        {offers.map((offer) => {
+          const offerTitle = offer.i18n?.[lang]?.title || offer.title || t('seasonal.title');
+          const offerMessage = offer.i18n?.[lang]?.message || offer.message;
+          return (
           <article key={offer.id ?? offer.image} className="seasonal__entry">
-            <h2 className="seasonal__title section__title">{offer.title || t('seasonal.title')}</h2>
+            <h2 className="seasonal__title section__title">{offerTitle}</h2>
             <div className="seasonal__card" data-reveal="zoom">
               <div className="seasonal__media">
-                <img src={offer.image} alt={offer.title || t('seasonal.title')} loading="lazy" />
+                <SafeImage src={offer.image} alt={offerTitle} loading="lazy" />
               </div>
               <div className="seasonal__text">
-                {offer.percent > 0 && <p className="seasonal__percent">{offer.percent}% OFF</p>}
+                {offer.percent > 0 && <p className="seasonal__percent">{offer.percent}% {t('fx.off')}</p>}
                 {(offer.from || offer.to) && <p className="seasonal__dates">
                   <strong>{t('seasonal.valid')}:</strong> {formatDate(offer.from, lang) || '—'} – {formatDate(offer.to, lang) || '—'}
                 </p>}
-                {offer.message && <p className="seasonal__intro">{offer.message}</p>}
+                {offerMessage && <p className="seasonal__intro">{offerMessage}</p>}
               </div>
             </div>
           </article>
-        ))}
+          );
+        })}
         {!offers.length && <>
           <h2 className="seasonal__title section__title">{t('seasonal.title')}</h2>
           <p className="seasonal__intro">{t('seasonal.intro')}</p>

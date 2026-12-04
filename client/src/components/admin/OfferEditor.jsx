@@ -25,8 +25,8 @@ export default function OfferEditor({ token, data, refresh, onExpired }) {
 
 function OfferForm({ current = {}, token, refresh, onExpired }) {
   const [id] = useState(() => current.id ?? crypto.randomUUID());
-  const [title, setTitle] = useState(current.title ?? '');
-  const [message, setMessage] = useState(current.message ?? '');
+  const [title, setTitle] = useState(current.i18n?.en?.title ?? current.title ?? '');
+  const [message, setMessage] = useState(current.i18n?.en?.message ?? current.message ?? '');
   const [image, setImage] = useState(current.image ?? '');
   const [from, setFrom] = useState(current.from ?? '');
   const [to, setTo] = useState(current.to ?? '');
@@ -39,9 +39,11 @@ function OfferForm({ current = {}, token, refresh, onExpired }) {
     event.preventDefault();
     setBusy(true); setStatus(''); setError('');
     try {
-      await adminSaveOffer(id, { title, message, image, from, to, percent: Number(percent) }, token);
+      const result = await adminSaveOffer(id, { title, message, image, from, to, percent: Number(percent) }, token);
       await refresh();
-      setStatus('Offer saved. It shows on the home page between these dates.');
+      setStatus(result?.translated === false
+        ? 'Offer saved. Automatic translation did not fully succeed - some languages may still show English.'
+        : 'Offer saved and translated. It shows on the home page between these dates.');
     } catch (e) {
       if (e.status === 401) return onExpired();
       setError(e.message);

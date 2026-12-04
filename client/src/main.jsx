@@ -13,7 +13,8 @@ const Router = location.protocol === 'file:' || location.hash.startsWith('#/') ?
 
 async function boot() {
   // Load the content the owner published from the admin dashboard before painting the site.
-  try { applyContent(await fetchContent()); } catch { /* keep the built-in content */ }
+  try { const saved = JSON.parse(localStorage.getItem('mh-published-content') ?? 'null'); if (saved) applyContent(saved); } catch { /* no usable cached content */ }
+  try { applyContent(await fetchContent()); } catch { /* retain published content during an outage */ }
 
   ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>

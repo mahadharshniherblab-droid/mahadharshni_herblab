@@ -6,7 +6,7 @@ export const mailConfigured = Boolean(process.env.RESEND_API_KEY);
 export async function sendLoginCode(to, code) {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM ?? 'Mahadharshni Herblab <onboarding@resend.dev>';
-  if (!apiKey) throw new Error('RESEND_API_KEY is not set in server/.env');
+  if (!apiKey) throw new Error('RESEND_API_KEY is not set in backend/.env');
 
   const res = await fetch(RESEND_ENDPOINT, {
     method: 'POST',

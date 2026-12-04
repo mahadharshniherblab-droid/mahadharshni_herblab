@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useReducer } from 'react';
+import { fetchContent } from './api.js';
+import { applyContent } from './lib/content.js';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import Header from './components/Header.jsx';
 import Footer from './components/Footer.jsx';
@@ -11,11 +13,23 @@ import Admin from './pages/Admin.jsx';
 import ProductPage from './pages/ProductPage.jsx';
 import Payment from './pages/Payment.jsx';
 import Cart from './pages/Cart.jsx';
+import Address from './pages/Address.jsx';
 import Policy, { policies } from './pages/Policy.jsx';
 import { isSectionRoute } from './lib/sections.js';
 import { startReveal, startRipples } from './lib/effects.js';
 
 export default function App() {
+  const [, refreshContent] = useReducer(value => value + 1, 0);
+  useEffect(() => {
+    const refresh = () => refreshContent();
+    const reload = () => { fetchContent().then(applyContent).catch(() => {}); };
+    window.addEventListener('herblab-content-updated', refresh);
+    window.addEventListener('focus', reload);
+    return () => {
+      window.removeEventListener('herblab-content-updated', refresh);
+      window.removeEventListener('focus', reload);
+    };
+  }, []);
   const { pathname } = useLocation();
   const topbar = useRef(null);
   // Home, Shop, Ingredients and Contact are sections of one page; Home scrolls to them itself.
@@ -62,7 +76,7 @@ export default function App() {
           <Route path="/product/:slug" element={<ProductPage />} />
           {policies.map(policy => <Route key={policy.slug} path={'/' + policy.slug} element={<Policy slug={policy.slug} />} />)}
           <Route path="/payment" element={<Payment />} />
-          <Route path="/checkout/address" element={<Cart />} />
+          <Route path="/checkout/address" element={<Address />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="*" element={<Home />} />
         </Routes>

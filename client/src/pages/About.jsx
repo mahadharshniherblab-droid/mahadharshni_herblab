@@ -1,4 +1,5 @@
 import { useLang } from '../context/LangContext.jsx';
+import { getLoadedContent } from '../lib/content.js';
 
 // Illustrated badges — one custom picture per promise (no emoji, no ingredient photos).
 const Ring = () => (
@@ -90,14 +91,16 @@ const Doorstep = () => (
 const ICONS = [Nature, Everyday, Tradition, Doorstep];
 
 export default function About({ embedded = false }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const saved = getLoadedContent().about;
+  const about = saved?.i18n?.[lang] ?? saved?.i18n?.en ?? saved;
   const Heading = embedded ? 'h2' : 'h1';
   return (
     <section className="section about-story" id="about">
       <div className="container">
-        <p className="about-story__label" data-reveal="">{t('about.title')}</p>
+        <p className="about-story__label" data-reveal="">{about?.title || t('about.title')}</p>
         <Heading className="section__title" data-reveal="">{t('home.whyTitle')}</Heading>
-        <p className="about-story__intro" data-reveal="">{t('about.body')}</p>
+        <p className="about-story__intro" data-reveal="">{about?.message || t('about.body')}</p>
 
         <ol className="why-cards">
           {t('home.why').map((point, index) => {

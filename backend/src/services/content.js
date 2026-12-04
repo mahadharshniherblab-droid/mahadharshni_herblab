@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { DEFAULT_CATALOGUE } from '../config/catalogue.js';
 import { storageMode, sheetsClient, SHEET_ID } from './sheets.js';
 import { createSettingsStore } from './settings-store.js';
+import { publishTranslations } from './publish-translations.js';
+import { NAME_MODE, transliterateProductName, productNameToAllLanguages } from './product-names.js';
+import { translateList, translateProductFields, translateProductNotes, toAllLanguages, pairToAllLanguages } from './translate.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(here, '..', '..', 'data');
@@ -44,8 +47,9 @@ async function load() {
   try {
     const raw = await fs.readFile(FILE, 'utf8');
     return { ...EMPTY, ...JSON.parse(raw) };
-  } catch {
-    return { ...EMPTY };
+  } catch (error) {
+    if (error.code === 'ENOENT') return { ...EMPTY };
+    throw error;
   }
 }
 
@@ -59,7 +63,8 @@ export async function getContent() {
   try {
     const { mtimeMs } = await fs.stat(FILE);
     if (!cache || mtimeMs !== cachedMtime) { cache = await load(); cachedMtime = mtimeMs; }
-  } catch {
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     if (!cache) cache = { ...EMPTY };
   }
   return cache;
@@ -85,8 +90,15 @@ async function persist(next) {
 let pendingWrite = Promise.resolve();
 export function updateContent(mutator) {
   const write = pendingWrite.then(async () => {
-    const next = structuredClone(await (cloud ? readCloud() : getContent()));
+    const previous = await (cloud ? readCloud() : getContent());
+    const next = structuredClone(previous);
     mutator(next);
+    await publishTranslations(next, {
+      ...previous,
+      products: productsOf(previous),
+      ingredients: ingredientGroupsOf(previous),
+      offers: offersOf(previous)
+    });
     return persist(next);
   });
   pendingWrite = write.catch(() => {});
@@ -99,6 +111,34 @@ export function offersOf(content) {
 
 export function seasonalContent(content) {
   const offers = offersOf(content).map(withOfferStatus).filter(Boolean);
+  return { offers, offer: offers.find((entry) => entry.active) ?? null };
+}
+
+const offerI18nCache = new Map();
+export async function translateSeasonalContent(content) {
+  const base = seasonalContent(content);
+  const offers = await Promise.all(base.offers.map(async (offer) => {
+    if (offer.i18n?.en?.title === offer.title && offer.i18n?.en?.message === offer.message && ['ta', 'te', 'hi'].every(lang => offer.i18n?.[lang])) return offer;
+    // Offers only ever store English now - always translate fresh (cached below)
+    // rather than trusting any `i18n` a pre-existing offer might still carry.
+    if (!offer.title && !offer.message) return offer;
+    const key = `${offer.title ?? ''}\n${offer.message ?? ''}`;
+    const cached = offerI18nCache.get(key);
+    if (cached && (cached.translated || Date.now() - cached.at < 300000)) {
+      return { ...offer, i18n: cached.i18n };
+    }
+    const title = offer.title ?? '';
+    const message = offer.message ?? '';
+    const result = await translateList([title, message]);
+    const i18n = {
+      en: { title, message },
+      ta: { title: result.ta[0] || title, message: result.ta[1] || message },
+      te: { title: result.te[0] || title, message: result.te[1] || message },
+      hi: { title: result.hi[0] || title, message: result.hi[1] || message }
+    };
+    offerI18nCache.set(key, { i18n, translated: result.translated, at: Date.now() });
+    return { ...offer, i18n };
+  }));
   return { offers, offer: offers.find((entry) => entry.active) ?? null };
 }
 
@@ -142,6 +182,72 @@ export function catalogueView(content) {
       price: pricing.regular
     };
   });
+}
+
+// Published translations are stored with content; legacy English-only content
+// is translated on read until its next admin save.
+const productI18nCache = new Map();
+async function withTranslatedProduct(product) {
+  if (['en', 'ta', 'te', 'hi'].every(lang => product.i18n?.[lang])) {
+    if (product.nameMode === NAME_MODE) return product;
+    const names = await transliterateProductName(product.i18n.en.name);
+    const i18n = structuredClone(product.i18n);
+    for (const lang of ['ta', 'te', 'hi']) i18n[lang].name = names.values[lang];
+    return { ...product, i18n, nameMode: names.translated ? NAME_MODE : undefined };
+  }
+  const english = product.i18n?.en ?? product.i18n ?? {};
+  const key = JSON.stringify(english);
+  const cached = productI18nCache.get(product.id);
+  if (cached && cached.key === key) return { ...product, i18n: cached.i18n, nameMode: NAME_MODE };
+  const { i18n, translated } = await translateProductFields(english);
+  if (translated) productI18nCache.set(product.id, { key, i18n });
+  return { ...product, i18n, nameMode: translated ? NAME_MODE : undefined };
+}
+
+/** `catalogueView`, but owner-added products are translated (and cached) on the way out. */
+export async function translatedCatalogueView(content) {
+  return Promise.all(catalogueView(content).map(async product => {
+    const [translated, notes] = await Promise.all([withTranslatedProduct(product), translateProductNotes(product)]);
+    return { ...translated, notesI18n: notes.i18n };
+  }));
+}
+
+const pipeCache = new Map();
+async function cachedPipe(value, translateFn) {
+  const clean = String(value ?? '').trim();
+  if (!clean || clean.includes('|')) return clean;
+  const cached = pipeCache.get(clean);
+  if (cached) return cached;
+  const result = await translateFn(clean);
+  if (result.translated) pipeCache.set(clean, result.value);
+  return result.value;
+}
+
+const entryI18nCache = new Map();
+async function withTranslatedEntry(entry) {
+  const label = String(entry.label ?? '').trim();
+  const description = String(entry.description ?? '').trim();
+  if (label.includes('|') && (!description || description.includes('|'))) return entry;
+  const key = `${label}\n${description}`;
+  const cached = entryI18nCache.get(entry.key);
+  if (cached && cached.key === key) return { ...entry, label: cached.label, description: cached.description };
+  const result = await pairToAllLanguages(label, description);
+  if (result.translated) entryI18nCache.set(entry.key, { key, label: result.label, description: result.description });
+  return { ...entry, label: result.label, description: result.description };
+}
+
+async function withTranslatedGroup(group) {
+  const [productLabel, label, entries] = await Promise.all([
+    productNameToAllLanguages(group.productLabel ?? group.product).then(result => result.value),
+    cachedPipe(group.label, toAllLanguages),
+    Promise.all(group.entries.map(withTranslatedEntry))
+  ]);
+  return { ...group, productLabel: productLabel || group.productLabel, label: label || group.label, entries };
+}
+
+/** `ingredientGroupsOf`, but owner-added groups/entries are translated (and cached) on the way out. */
+export async function translatedIngredientGroupsOf(content) {
+  return Promise.all(ingredientGroupsOf(content).map(withTranslatedGroup));
 }
 
 /** Percentage shown in the strip above the header – a separate line, not a product price. */

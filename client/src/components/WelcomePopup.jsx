@@ -1,3 +1,4 @@
+import SafeImage from './SafeImage.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useLang } from '../context/LangContext.jsx';
@@ -34,14 +35,26 @@ export default function WelcomePopup({ ready }) {
   const close = () => dialog.current?.close();
   const grab = () => { close(); navigate('/shop'); };
 
+  // Split the title into two fixed lines - the greeting on top, the brand
+  // name on its own line - rather than letting it wrap wherever the box
+  // happens to be narrow, so it always reads the same way on every screen.
+  const title = t('fx.welcomeTitle');
+  const BRAND = 'Mahadharshni Herblab';
+  const brandAt = title.indexOf(BRAND);
+  const titleLine1 = brandAt <= 0 ? BRAND : title.slice(0, brandAt).trim();
+  const titleLine2 = brandAt < 0 ? '' : (brandAt === 0 ? title.slice(BRAND.length).trim() : BRAND);
+
   return (
     <dialog className="welcome" ref={dialog} aria-labelledby="welcome-title"
       onClick={(e) => { if (e.target === dialog.current) close(); }}>
       <div className="welcome__card">
         <button className="welcome__x" onClick={close} aria-label={t('fx.close')}>×</button>
-        <div className="welcome__badge"><span>{off}%</span><small>OFF</small></div>
-        <img className="welcome__logo" src={MEDIA + 'logo.png'} alt="" width="96" height="96" />
-        <h2 id="welcome-title">{t('fx.welcomeTitle')}</h2>
+        <div className="welcome__badge"><span>{off}%</span><small>{t('fx.off')}</small></div>
+        <SafeImage className="welcome__logo" src={MEDIA + 'logo.png'} alt="" width="96" height="96" />
+        <h2 id="welcome-title">
+          {titleLine1}
+          {titleLine2 && <><br />{titleLine2}</>}
+        </h2>
         <p>{t('fx.firstOrder')} · {t('fx.offerTitle', { off })}</p>
         <div className="welcome__actions">
           <button className="btn btn--gold btn--lg" onClick={grab}>{t('fx.welcomeCta')} →</button>

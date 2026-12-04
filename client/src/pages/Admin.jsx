@@ -7,6 +7,7 @@ import IngredientEditor from '../components/admin/IngredientEditor.jsx';
 import HerbalDataEditor from '../components/admin/HerbalDataEditor.jsx';
 import OfferEditor from '../components/admin/OfferEditor.jsx';
 import { adminContent, adminLogin, adminSession, adminVerify } from '../api.js';
+import { applyContent } from '../lib/content.js';
 
 const TOKEN_KEY = 'mh-admin-token';
 
@@ -81,7 +82,9 @@ export default function Admin() {
 
   const refresh = async () => {
     try {
-      setData(await adminContent(token));
+      const published = await adminContent(token);
+      setData(published);
+      applyContent(published);
     } catch (e) {
       if (e.status === 401) signOut();
     }

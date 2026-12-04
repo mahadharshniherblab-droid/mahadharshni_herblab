@@ -56,7 +56,6 @@ export default function Home() {
             <p className="hero__eyebrow">{t('hero.eyebrow')}</p>
             <p className="hero__positioning">{t('hero.positioning')}</p>
             <h1><span>{t('hero.title')}</span>{' '}<em>{t('hero.accent')}</em></h1>
-            <p>{t('hero.subtitle')}</p>
             <div className="hero__actions">
               <Link to="/shop" className="btn btn--gold btn--lg btn--shine">{t('hero.cta')} <span className="btn__arrow" aria-hidden="true">→</span></Link>
               <Link to="/ingredients" className="btn btn--ghost btn--lg">{t('nav.ingredients')}</Link>
@@ -69,17 +68,17 @@ export default function Home() {
           </div>
           <HeroLogo />
         </div>
-        <a className="hero__scroll" href="#about" aria-label="Scroll down"
+        <a className="hero__scroll" href="#about" aria-label={t('hero.scrollDown')}
           onClick={(e) => { e.preventDefault(); document.getElementById('about')?.scrollIntoView({ behavior: 'smooth' }); }}>
           <span />
         </a>
       </section>
 
-      <SeasonalOffer />
       <IngredientMarquee />
-      <About embedded />
+      <SeasonalOffer />
       <Shop embedded />
       <Ingredients embedded />
+      <About embedded />
       <Contact embedded />
     </>
   );

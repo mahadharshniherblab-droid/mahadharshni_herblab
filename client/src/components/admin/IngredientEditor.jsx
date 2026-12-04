@@ -1,3 +1,4 @@
+import SafeImage from '../SafeImage.jsx';
 import { useState } from 'react';
 import { adminCreateIngredient, adminDeleteIngredient, adminSaveIngredient, adminSaveIngredientGroup } from '../../api.js';
 import { ImageField } from './fields.jsx';
@@ -8,6 +9,7 @@ const english = (value) => String(value ?? '').split('|')[0] ?? '';
 export default function IngredientEditor({ token, data, refresh, onExpired }) {
   const groups = data.ingredientGroups ?? [];
   const [adding, setAdding] = useState(false);
+  const [addingToGroup, setAddingToGroup] = useState(null);
 
   return (
     <div className="admin-panel">
@@ -16,11 +18,12 @@ export default function IngredientEditor({ token, data, refresh, onExpired }) {
           <h2 className="admin-h2">Herbal ingredients</h2>
           <p className="admin-hint">
             The herbs listed under “Our Ingredients” on the home page. Type in English only — Tamil, Telugu and
-            Hindi are translated automatically.
+            Hindi are translated automatically. To add another ingredient to a product already listed below, open
+            that product and use its own “+” button — “New topic” here is only for a product that isn’t listed yet.
           </p>
         </div>
-        <button className="btn btn--gold" onClick={() => setAdding((open) => !open)}>
-          {adding ? 'Close' : '+ Add ingredient'}
+        <button className="btn btn--gold" onClick={() => { setAdding((open) => !open); setAddingToGroup(null); }}>
+          {adding ? 'Close' : '+ New topic'}
         </button>
       </div>
 
@@ -35,8 +38,25 @@ export default function IngredientEditor({ token, data, refresh, onExpired }) {
 
       {groups.map((group) => (
         <section className="admin-group" key={group.key}>
-          <h3>{group.product} <span className="muted">· {group.entries.length} ingredients</span></h3>
+          <div className="admin-group__head">
+            <h3>{group.product} <span className="muted">· {group.entries.length} ingredients</span></h3>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => { setAddingToGroup((key) => (key === group.key ? null : group.key)); setAdding(false); }}
+            >
+              {addingToGroup === group.key ? 'Close' : '+ Add to ' + group.product}
+            </button>
+          </div>
           <GroupKind group={group} token={token} refresh={refresh} onExpired={onExpired} />
+          {addingToGroup === group.key && (
+            <AddIngredientToGroup
+              token={token}
+              group={group}
+              onExpired={onExpired}
+              onSaved={async () => { setAddingToGroup(null); await refresh(); }}
+            />
+          )}
           {group.entries.map((entry) => (
             <IngredientForm
               key={entry.key}
@@ -50,8 +70,57 @@ export default function IngredientEditor({ token, data, refresh, onExpired }) {
         </section>
       ))}
 
-      {!groups.length && <p className="admin-hint">No ingredients yet. Use “Add ingredient” to create the first one.</p>}
+      {!groups.length && <p className="admin-hint">No ingredients yet. Use “+ New topic” to create the first one.</p>}
     </div>
+  );
+}
+
+// Adds one more ingredient to a product that's already listed - no "new topic" involved,
+// the group (and its existing kind label) is fixed and hidden.
+function AddIngredientToGroup({ token, group, onSaved, onExpired }) {
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [image, setImage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+
+  async function save(event) {
+    event.preventDefault();
+    setBusy(true); setStatus(''); setError('');
+    try {
+      const result = await adminCreateIngredient({ group: group.product, name, description, image }, token);
+      setStatus(result.translated ? 'Added and translated.' : 'Added. Automatic translation did not fully succeed - some languages may still show English. Try saving again in a minute.');
+      setName(''); setDescription(''); setImage('');
+      await onSaved();
+    } catch (e) {
+      if (e.status === 401) return onExpired();
+      setError(e.message);
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <form className="admin-card" onSubmit={save}>
+      <h3 className="admin-h3">New ingredient for {group.product}</h3>
+      <div className="admin-grid">
+        <label className="admin-field">
+          <span>Ingredient name (English) *</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} required />
+        </label>
+        <label className="admin-field admin-field--wide">
+          <span>Description (English)</span>
+          <textarea rows="2" value={description} onChange={(e) => setDescription(e.target.value)} />
+        </label>
+      </div>
+
+      <ImageField label="Ingredient picture" value={image} onChange={setImage} token={token} onError={setError} />
+
+      <div className="admin-actions">
+        <button className="btn btn--primary" disabled={busy}>{busy ? 'Saving…' : 'Add ingredient'}</button>
+        {status && <span className="admin-status">{status}</span>}
+        {error && <span className="admin-error">{error}</span>}
+      </div>
+    </form>
   );
 }
 
@@ -81,7 +150,7 @@ function GroupKind({ group, token, refresh, onExpired }) {
         <span>Kind shown next to “{group.product}” (e.g. Hair oil)</span>
         <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Hair oil" />
       </label>
-      <button className="btn btn--ghost" disabled={busy}>{busy ? 'Saving…' : 'Save kind'}</button>
+      <button className="btn btn--ghost" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
       {status && <span className="admin-status">{status}</span>}
       {error && <span className="admin-error">{error}</span>}
     </form>
@@ -103,7 +172,7 @@ function AddIngredient({ token, groups, onSaved, onExpired }) {
     setBusy(true); setStatus(''); setError('');
     try {
       const result = await adminCreateIngredient({ group, groupLabel, name, description, image }, token);
-      setStatus(result.translated ? 'Added and translated.' : 'Added. The translation service was unavailable, so English is shown in every language.');
+      setStatus(result.translated ? 'Added and translated.' : 'Added. Automatic translation did not fully succeed - some languages may still show English. Try saving again in a minute.');
       setName(''); setDescription(''); setImage(''); setGroupLabel('');
       await onSaved();
     } catch (e) {
@@ -164,7 +233,7 @@ function IngredientForm({ group, entry, token, refresh, onExpired }) {
     try {
       const result = await adminSaveIngredient(group, entry.key, { name, description, image }, token);
       await refresh();
-      setStatus(result.translated ? 'Saved and translated.' : 'Saved. English is shown in every language.');
+      setStatus(result.translated ? 'Saved and translated.' : 'Saved. Automatic translation did not fully succeed - some languages may still show English. Try saving again in a minute.');
     } catch (e) {
       if (e.status === 401) return onExpired();
       setError(e.message);
@@ -188,7 +257,7 @@ function IngredientForm({ group, entry, token, refresh, onExpired }) {
     <details className="admin-item">
       <summary>
         <span className="admin-item__thumb">
-          {image ? <img src={image} alt="" /> : <span className="admin-item__noimg">no picture</span>}
+          {image ? <SafeImage src={image} alt="" /> : <span className="admin-item__noimg">no picture</span>}
         </span>
         {name || entry.key}
       </summary>

@@ -1,7 +1,9 @@
 // Display content for each product, per language.
-// Prices come from the API (server/src/config/products.js) - edit them there, not here.
+// Prices come from the API (backend/src/config/products.js) - edit them there, not here.
 // Per-language promo images: put a file in public/media/<lang>/ and list it under `images`;
 // languages without their own image fall back to `en`.
+
+import { imageCandidates, MEDIA } from '../lib/media.js';
 
 export const PRODUCT_CONTENT = {
   'ortho-g': {
@@ -154,13 +156,13 @@ export const PRODUCT_CONTENT = {
       caution: 'For external use only. Avoid contact with eyes and broken skin. Discontinue use if irritation occurs.'
     },
     ta: {
-      name: 'ByeWart',
-      type: 'Oil',
-      tagline: "Nature's Touch, Soothing Relief",
-      short: 'A herbal pain relief roll-on designed for everyday aches and discomfort in joints, back, neck and muscles.',
-      benefits: ['Soothes joint, back and neck discomfort', 'Easy, mess-free roll-on application', 'Herbal formula with a cooling feel', 'Convenient size for home and travel'],
-      howToUse: 'Roll gently over the affected area 2–3 times a day and massage lightly until absorbed. Follow the product label directions.',
-      caution: 'For external use only. Avoid contact with eyes and broken skin. Discontinue use if irritation occurs.'
+      name: 'பைவார்ட்',
+      type: 'எண்ணெய்',
+      tagline: 'இயற்கையின் தொடுதல், இதமான நிவாரணம்',
+      short: 'மூட்டுகள், முதுகு, கழுத்து மற்றும் தசைகளில் ஏற்படும் அன்றாட வலிகள் மற்றும் அசௌகரியத்திற்கான மூலிகை வலி நிவாரண ரோல்-ஆன்.',
+      benefits: ['மூட்டு, முதுகு மற்றும் கழுத்து அசௌகரியத்தைத் தணிக்கிறது', 'எளிதான, கறையில்லா ரோல்-ஆன் பயன்பாடு', 'குளிர்ச்சி உணர்வுடன் கூடிய மூலிகை சூத்திரம்', 'வீட்டிலும் பயணத்திலும் பயன்படுத்த வசதியான அளவு'],
+      howToUse: 'பாதிக்கப்பட்ட இடத்தில் நாளொன்றுக்கு 2–3 முறை மெதுவாகத் தடவி, உறிஞ்சும் வரை லேசாக மசாஜ் செய்யவும். தயாரிப்பு லேபிள் வழிமுறைகளைப் பின்பற்றவும்.',
+      caution: 'வெளிப்புற பயன்பாட்டிற்கு மட்டும். கண்கள் மற்றும் காயம்பட்ட தோலில் படாமல் பார்த்துக்கொள்ளவும். எரிச்சல் ஏற்பட்டால் பயன்படுத்துவதை நிறுத்தவும்.'
     },
     te: {
       name: 'బైవార్ట్',
@@ -190,7 +192,11 @@ export function findBySlug(slug) {
 }
 
 export function imageFor(id, lang) {
-  const imgs = PRODUCT_CONTENT[id].images;
-  const path = imgs[lang] ?? imgs.en;
-  return location.protocol === 'file:' ? 'preview/site' + path : path;
+  return productImages(id, lang)[0] || MEDIA + 'logo.png';
+}
+
+export function productImages(id, lang) {
+  const p = PRODUCT_CONTENT[id];
+  if (!p) return [];
+  return imageCandidates([p.images?.[lang], p.images?.en, p.cardImage, ...(p.gallery ?? [])]);
 }

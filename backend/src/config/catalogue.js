@@ -1,6 +1,6 @@
 // Default catalogue, seeded from the storefront content.
 // The owner can add, edit and delete products and ingredients from the admin dashboard;
-// saved changes live in server/data/content.json.
+// saved changes live in backend/data/content.json.
 export const DEFAULT_CATALOGUE = {
   "products": [
     {

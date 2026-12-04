@@ -1,16 +1,20 @@
+import { productNote } from '../lib/product-notes.js';
+import SafeImage from './SafeImage.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useLang } from '../context/LangContext.jsx';
 import { useStore } from '../context/StoreContext.jsx';
 import { isSectionRoute } from '../lib/sections.js';
+import { PRODUCT_CONTENT, PRODUCT_ORDER } from '../data/products.js';
 import ThemeToggle from './ThemeToggle.jsx';
 import Logo from './Logo.jsx';
 
 const LINKS = [
-  { to: '/', key: 'home', sections: ['home', 'about'] },
+  { to: '/', key: 'home', sections: ['home'] },
   { to: '/offers', key: 'offers', sections: ['seasonal-offer'] },
   { to: '/shop', key: 'shop', sections: ['shop'] },
   { to: '/ingredients', key: 'ingredients', sections: ['ingredients'] },
+  { to: '/about', key: 'about', sections: ['about'] },
   { to: '/contact', key: 'contact', sections: ['contact'] }
 ];
 
@@ -21,11 +25,25 @@ export default function Header() {
   const [open, setOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const adminRef = useRef(null);
+  const [langOpen, setLangOpen] = useState(false);
+  const langRef = useRef(null);
   const [section, setSection] = useState('home');
   const [bump, setBump] = useState(false);
   const firstCount = useRef(true);
   const close = () => setOpen(false);
   const onePage = isSectionRoute(pathname);
+  const navigate = useNavigate();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const searchInput = useRef(null);
+  const closeSearch = () => { setSearchOpen(false); setQuery(''); };
+  // Opening search closes the other menus, so only one panel is ever open.
+  const toggleSearch = () => {
+    setOpen(false);
+    setLangOpen(false);
+    setAdminOpen(false);
+    setSearchOpen((isOpen) => !isOpen);
+  };
 
   // Highlight the menu item for whichever section is on screen
   useEffect(() => {
@@ -51,6 +69,19 @@ export default function Header() {
     };
   }, [adminOpen]);
 
+  // Close the language menu on an outside click or Escape
+  useEffect(() => {
+    if (!langOpen) return;
+    const onDown = (event) => { if (!langRef.current?.contains(event.target)) setLangOpen(false); };
+    const onKey = (event) => { if (event.key === 'Escape') setLangOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [langOpen]);
+
   // Bounce the cart icon whenever something is added
   useEffect(() => {
     if (firstCount.current) { firstCount.current = false; return; }
@@ -59,7 +90,52 @@ export default function Header() {
     return () => clearTimeout(timer);
   }, [cartCount]);
 
+  // Focus the search box as soon as the search opens
+  useEffect(() => {
+    if (!searchOpen) return;
+    const timer = setTimeout(() => searchInput.current?.focus(), 30);
+    return () => clearTimeout(timer);
+  }, [searchOpen]);
+
+  // Close the search on Escape or a click outside it
+  useEffect(() => {
+    if (!searchOpen) return;
+    const onDown = (event) => {
+      if (!event.target.closest?.('.search-panel, .search-btn, .nav__search')) closeSearch();
+    };
+    const onKey = (event) => { if (event.key === 'Escape') closeSearch(); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [searchOpen]);
+
   const isActive = (link) => (onePage ? link.sections.includes(section) : false);
+
+  // Match the typed words against the product name, type, tagline, summary and benefits.
+  const q = query.trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  const searchResults = q
+    ? PRODUCT_ORDER.map((id) => {
+        const product = PRODUCT_CONTENT[id];
+        const c = product[lang] ?? product.en;
+        const e = product.en ?? {};
+        const haystack = [c.name, c.type, c.tagline, c.short, e.name, e.type, ...(c.benefits ?? [])]
+          .filter(Boolean).join(' ').toLowerCase();
+        return words.every((word) => haystack.includes(word)) ? { id, product, c } : null;
+      }).filter(Boolean)
+    : [];
+
+  // Enter opens the first match, so the box works without reaching for the mouse.
+  const submitSearch = (event) => {
+    event.preventDefault();
+    const first = searchResults[0];
+    if (!first) return;
+    navigate(`/product/${first.product.slug}`);
+    closeSearch();
+  };
 
   return (
     <header className="header">
@@ -72,24 +148,76 @@ export default function Header() {
           </span>
         </Link>
 
-        <nav className={`nav ${open ? 'nav--open' : ''}`} aria-label="Main">
+        <nav className={`nav ${open ? 'nav--open' : ''}`} aria-label={t('header.mainNav')}>
           {LINKS.map((link, i) => (
             <Link key={link.key} to={link.to} onClick={close} style={{ '--i': i }}
               className={isActive(link) ? 'active' : undefined} aria-current={isActive(link) ? 'page' : undefined}>
               {t('nav.' + link.key)}
             </Link>
           ))}
+
+          {/* Phones keep the header row short: theme, language and admin live in this menu */}
+          <div className="nav__tools">
+            <ThemeToggle row />
+            <div className="nav__tool-row">
+              <span className="nav__tool-label">{t('header.language')}</span>
+              <select
+                className="nav__lang-select"
+                value={lang}
+                aria-label={t('header.language')}
+                onChange={(event) => { setLang(event.target.value); close(); }}
+              >
+                {languages.map((l) => (
+                  <option key={l.code} value={l.code}>{l.short} · {l.label}</option>
+                ))}
+              </select>
+            </div>
+            <Link to="/admin" className="nav__admin" onClick={close}>{t('header.adminLogin')}</Link>
+          </div>
         </nav>
 
         <div className="header__actions">
-          <select
-            className="lang-select"
-            value={lang}
-            onChange={(e) => setLang(e.target.value)}
-            aria-label="Language"
+          <button
+            type="button"
+            className={'search-btn' + (searchOpen ? ' is-open' : '')}
+            aria-label={t('header.search')}
+            aria-expanded={searchOpen}
+            aria-controls="site-search"
+            onClick={toggleSearch}
           >
-            {languages.map((l) => <option key={l.code} value={l.code}>{l.short}</option>)}
-          </select>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+            </svg>
+          </button>
+
+          <div className="lang-menu-wrap" ref={langRef}>
+            <button
+              type="button"
+              className={'lang-btn' + (langOpen ? ' is-open' : '')}
+              aria-label={t('header.language')}
+              aria-haspopup="listbox"
+              aria-expanded={langOpen}
+              onClick={() => setLangOpen((isOpen) => !isOpen)}
+            >
+              {languages.find((l) => l.code === lang)?.short}
+            </button>
+            {langOpen && (
+              <div className="lang-menu" role="listbox">
+                {languages.map((l) => (
+                  <button
+                    key={l.code}
+                    type="button"
+                    role="option"
+                    aria-selected={l.code === lang}
+                    className={'lang-menu__item' + (l.code === lang ? ' is-active' : '')}
+                    onClick={() => { setLang(l.code); setLangOpen(false); }}
+                  >
+                    {l.short} · {l.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           <ThemeToggle />
 
@@ -105,8 +233,8 @@ export default function Header() {
             <button
               type="button"
               className={'admin-btn' + (adminOpen ? ' is-open' : '')}
-              title="Owner / Admin login"
-              aria-label="Owner / Admin login"
+              title={t('header.ownerLoginTitle')}
+              aria-label={t('header.ownerLoginTitle')}
               aria-haspopup="menu"
               aria-expanded={adminOpen}
               onClick={() => setAdminOpen((isOpen) => !isOpen)}
@@ -123,18 +251,69 @@ export default function Header() {
                   className="admin-menu__item"
                   onClick={() => { setAdminOpen(false); close(); }}
                 >
-                  <span className="admin-menu__title">Owner login</span>
-                  <small className="muted">Open the admin dashboard</small>
+                  <span className="admin-menu__title">{t('header.ownerLogin')}</span>
+                  <small className="muted">{t('header.ownerLoginDesc')}</small>
                 </Link>
               </div>
             )}
           </div>
 
-          <button className={'menu-btn' + (open ? ' is-open' : '')} onClick={() => setOpen((o) => !o)} aria-label="Menu" aria-expanded={open}>
+          <button className={'menu-btn' + (open ? ' is-open' : '')} onClick={() => setOpen((o) => !o)} aria-label={t('header.menu')} aria-expanded={open}>
             <span /><span /><span />
           </button>
         </div>
       </div>
+
+      {searchOpen && (
+        <div className="search-panel" id="site-search">
+          <div className="search-panel__inner">
+            <form className="search-field" role="search" onSubmit={submitSearch}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                ref={searchInput}
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Enter') submitSearch(event); }}
+                placeholder={t('header.searchPlaceholder')}
+                aria-label={t('header.search')}
+                autoComplete="off"
+              />
+              <button type="button" className="search-close" onClick={closeSearch} aria-label={t('header.closeSearch')}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </form>
+
+            {!q ? (
+              <p className="search-panel__note">{t('header.searchHint')}</p>
+            ) : searchResults.length === 0 ? (
+              <p className="search-panel__note">{t('header.searchEmpty', { q: query.trim() })}</p>
+            ) : (
+              <ul className="search-results">
+                {searchResults.map(({ id, product, c }) => {
+                  const img = product.cardImage || product.images?.[lang] || product.images?.en;
+                  const meta = [c.type, productNote(product, 'size', lang)].filter(Boolean).join(' · ');
+                  return (
+                    <li key={id}>
+                      <Link to={`/product/${product.slug}`} className="search-result" onClick={closeSearch}>
+                        {img && <SafeImage src={img} alt="" loading="lazy" />}
+                        <span className="search-result__text">
+                          <strong>{c.name}</strong>
+                          {meta && <small>{meta}</small>}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
     </header>
   );
 }

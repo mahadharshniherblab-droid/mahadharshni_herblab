@@ -1,38 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { productNote } from '../lib/product-notes.js';
+import SafeImage from '../components/SafeImage.jsx';
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useLang } from '../context/LangContext.jsx';
 import { useStore } from '../context/StoreContext.jsx';
-import { PRODUCT_CONTENT, imageFor } from '../data/products.js';
-import { fetchQuote, saveCheckout } from '../api.js';
+import { PRODUCT_CONTENT, productImages, imageFor } from '../data/products.js';
+import { fetchQuote } from '../api.js';
+import CheckoutSteps from '../components/CheckoutSteps.jsx';
+import { cartLinePrice } from '../lib/cart-quote.js';
 
 export default function Cart() {
   const { t, lang } = useLang();
+  const { state: checkoutState } = useLocation();
   const { cart, setQty, removeFromCart } = useStore();
   const [quote, setQuote] = useState(null);
-  const navigate = useNavigate();
-  const { state: checkoutState, pathname } = useLocation();
-  const checkoutOpen = pathname === '/checkout/address';
-  const dialog = useRef(null);
-  const edit = checkoutState?.customer;
   const [quoteError, setQuoteError] = useState(false);
   const [quoteAttempt, setQuoteAttempt] = useState(0);
-
-  const [details, setDetails] = useState(edit ?? {});
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const submission = useRef(checkoutState?.orderId);
-  async function submit(event) {
-    event.preventDefault();
-    if (saving) return;
-    setSaving(true);
-    setError('');
-    try {
-      submission.current ??= crypto.randomUUID();
-      const result = await saveCheckout({ orderId: submission.current, customer: details, items: cart });
-      navigate('/payment', { state: { ...result, customer: details } });
-    } catch (e) { setError(e.message); }
-    finally { setSaving(false); }
-  }
 
   useEffect(() => {
     if (!cart.length) { setQuote(null); return; }
@@ -41,22 +24,15 @@ export default function Cart() {
     setQuoteError(false);
     fetchQuote(cart)
       .then((q) => { if (!cancelled) setQuote(q); })
-      .catch(() => { if (!cancelled) setQuoteError(true); });
+      .catch((error) => { if (!cancelled) setQuoteError(error.message); });
     return () => { cancelled = true; };
   }, [cart, quoteAttempt]);
-
-  useEffect(() => {
-    const el = dialog.current;
-    if (!checkoutOpen || !el) return;
-    el.showModal();
-    return () => el.close();
-  }, [checkoutOpen, cart.length]);
 
   if (!cart.length) {
     return (
       <section className="section container center cart-empty">
         <div className="cart-empty__icon" aria-hidden="true">🛒</div>
-        <h1>{t('cart.title')}</h1>
+        <h1 className="checkout-page-title">{t('cart.title')}</h1>
         <p>{t('cart.empty')}</p>
         <Link className="btn btn--primary" to="/shop">{t('cart.continue')}</Link>
       </section>
@@ -67,20 +43,25 @@ export default function Cart() {
 
   return (
     <section className="section">
+      <CheckoutSteps current="bag" />
       <div className="container cart">
         <div className="cart__items">
-          <h1>{t('cart.title')}</h1>
+          <h1 className="checkout-page-title">{t('cart.title')}</h1>
           {cart.map((item) => {
             const p = PRODUCT_CONTENT[item.productId];
-            if (!p) return null;
+            if (!p) return <div className="cart-row" key={item.productId}>
+              <p>{t('product.notFound')}</p>
+              <button className="link-btn" onClick={() => removeFromCart(item.productId)}>{t('cart.remove')}</button>
+            </div>;
             const c = p[lang] ?? p.en;
             const line = lineFor(item.productId);
+            const itemPrice = cartLinePrice(p, item.qty, line);
             return (
               <div className="cart-row" key={item.productId} data-reveal="left">
-                <img src={imageFor(item.productId, lang)} alt="" />
+                <SafeImage src={p.cardImage || imageFor(item.productId, lang)} fallbacks={productImages(item.productId, lang)} alt={c.name} />
                 <div className="cart-row__info">
                   <Link to={`/product/${p.slug}`}><strong>{c.name}</strong> {c.type}</Link>
-                  <small className="muted">{p.size}</small>
+                  <small className="muted">{productNote(p, 'size', lang)}</small>
                   <div className="qty qty--small">
                     <button onClick={() => setQty(item.productId, item.qty - 1)} aria-label="-">−</button>
                     <span key={item.qty} className="qty__num">{item.qty}</span>
@@ -88,9 +69,9 @@ export default function Cart() {
                   </div>
                 </div>
                 <div className="cart-row__price">
-                  {line ? (
-                    <strong>₹{line.lineTotal}</strong>
-                  ) : <span className="muted">{t(quoteError ? 'cart.unavailable' : 'cart.loading')}</span>}
+                  {itemPrice !== null ? (
+                    <strong>₹{itemPrice}</strong>
+                  ) : <span className="muted">{t(p.inStock === false ? 'product.outOfStock' : quoteError || quote?.invalid ? 'cart.unavailable' : 'cart.loading')}</span>}
                   <button className="link-btn" onClick={() => removeFromCart(item.productId)}>{t('cart.remove')}</button>
                 </div>
               </div>
@@ -99,7 +80,7 @@ export default function Cart() {
         </div>
 
         <aside className="cart__summary" data-reveal="right">
-          {quote ? (
+          {quote && !quote.invalid ? (
             <>
               <div className="sum-row"><span>{t('cart.mrpTotal')}</span><span>₹{quote.mrpTotal}</span></div>
               {quote.discount > 0 && <div className="sum-row sum-row--save"><span>{t(quote.discountType === 'seasonal' ? 'cart.seasonalDiscount' : 'cart.discount')}{quote.percent > 0 && ` (${quote.percent}%)`}</span><span>− ₹{quote.discount}</span></div>}
@@ -108,39 +89,14 @@ export default function Cart() {
                {quote.firstOrderEstimate && <p className="muted small">{t('cart.firstOrderEstimate')}</p>}
               <div className="sum-row sum-row--total"><span>{t('cart.total')}</span><span>₹{quote.total}</span></div>
             </>
-          ) : <p className="muted">{t(quoteError ? 'cart.unavailable' : 'cart.loading')}</p>}
+          ) : <p className="muted" role="status">{t(quote?.invalid ? 'cart.invalidItems' : quoteError ? 'cart.priceRetryHint' : 'cart.loading')}</p>}
           {quoteError && <button className="btn btn--primary" onClick={() => setQuoteAttempt(n => n + 1)}>↻ {({en:'Retry prices',ta:'மீண்டும் முயற்சி',te:'మళ్లీ ప్రయత్నించండి',hi:'फिर कोशिश करें'})[lang]}</button>}
-          <Link className="btn btn--gold btn--lg btn--block btn--shine" to="/checkout/address" state={{ fromCart: true }}>
+          <Link className="btn btn--gold btn--lg btn--block btn--shine" to="/checkout/address" state={{ ...checkoutState, fromCart: true }} aria-disabled={!quote || quote.invalid} onClick={event => { if (!quote || quote.invalid) event.preventDefault(); }}>
             {t('cart.checkout')}
           </Link>
           <Link className="link-btn" to="/shop">{t('cart.continue')}</Link>
         </aside>
       </div>
-      {checkoutOpen && (
-        <dialog ref={dialog} className="address-dialog" aria-labelledby="address-title"
-          onCancel={e => { e.preventDefault(); if (!saving) navigate(checkoutState ? -1 : '/cart'); }}>
-          <header>
-            <h2 id="address-title">{t('cart.address')}</h2>
-            <button type="button" className="link-btn" aria-label={t('fx.close')} disabled={saving}
-              onClick={() => navigate(checkoutState ? -1 : '/cart')}>×</button>
-          </header>
-            <form className="checkout-details" onSubmit={submit}>
-              {['name','phone','pincode','house','street','town','city','state'].map((key) => (
-                <label key={key} className="admin-field">
-                  {t(key === 'name' || key === 'phone' ? 'contact.' + key : 'cart.' + key)}
-                  <input name={key} required autoFocus={key === 'name'} type={key === 'phone' ? 'tel' : 'text'}
-                    autoComplete={({name:'name',phone:'tel-national',pincode:'postal-code',house:'address-line1',street:'address-line2',town:'address-line3',city:'address-level2',state:'address-level1'})[key]}
-                    inputMode={['phone','pincode'].includes(key) ? 'numeric' : 'text'}
-                    pattern={key === 'phone' ? '[0-9]{10}' : key === 'pincode' ? '[1-9][0-9]{5}' : '.*\\S.*'}
-                    maxLength={key === 'phone' ? 10 : key === 'pincode' ? 6 : 250}
-                    value={details[key] ?? ''} onChange={e => setDetails({ ...details, [key]: e.target.value })} />
-                </label>
-              ))}
-              <button className="btn btn--gold" disabled={saving}>{t('cart.toPayment')}</button>
-              {error && <p className="admin-error" role="alert">{error}</p>}
-            </form>
-        </dialog>
-      )}
     </section>
   );
 }

@@ -1,12 +1,12 @@
 // No-install preview: run `node preview-server.mjs` from the preview folder, then open http://localhost:4173
-// Serves the pre-built site and the same pricing API as ../server.
+// Serves the pre-built site and the same pricing API as ../backend.
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  getContent, seasonalContent, catalogueView, cheapestPricing, topOfferView, herbalDataOf, ingredientGroupsOf
-} from '../server/src/services/content.js';
+  getContent, translateSeasonalContent, catalogueView, cheapestPricing, topOfferView, herbalDataOf, ingredientGroupsOf, translatedCatalogueView, translatedIngredientGroupsOf
+} from '../backend/src/services/content.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), 'site');
 const PORT = Number(process.env.PORT ?? 4173);
@@ -33,9 +33,9 @@ http.createServer(async (req, res) => {
       const content = await getContent();
       return json(res, 200, { pricing: cheapestPricing(content), products: catalogueView(content), topOffer: topOfferView(content) });
     }
-    // Mirrors ../server/src/index.js's /api/content so the preview shows whatever the
+    // Mirrors ../backend/src/index.js's /api/content so the preview shows whatever the
     // owner has actually saved from the admin dashboard (catalogue, ingredients, seasonal offer),
-    // reading the same server/data/content.json file, instead of only the built-in defaults.
+    // reading the same backend/data/content.json file, instead of only the built-in defaults.
     if (url.pathname === '/api/content') {
       const content = await getContent();
       const pricing = cheapestPricing(content);
@@ -44,9 +44,10 @@ http.createServer(async (req, res) => {
         effectivePricing: pricing,
         topOffer: topOfferView(content),
         herbalData: herbalDataOf(content),
-        catalogue: catalogueView(content),
-        ingredientGroups: ingredientGroupsOf(content),
-        ...seasonalContent(content)
+        about: content.about ?? null,
+        catalogue: await translatedCatalogueView(content),
+        ingredientGroups: await translatedIngredientGroupsOf(content),
+        ...(await translateSeasonalContent(content))
       });
     }
 

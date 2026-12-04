@@ -28,7 +28,7 @@ Open two terminals in this folder:
 
 ```bash
 # Terminal 1 – API
-cd server
+cd backend
 copy .env.example .env      # FIRST SETUP ONLY; do not overwrite an existing .env
 npm install
 npm run dev                 # http://localhost:5000
@@ -43,7 +43,7 @@ Without Google Sheets keys the API keeps data in memory, which is fine for tryin
 
 ## How first-order pricing works
 
-- The **server** decides prices (`server/src/config/products.js` and `.env`); the browser never sends a price.
+- The **server** decides prices (`backend/src/config/products.js` and `.env`); the browser never sends a price.
 - A customer counts as "first order" if their mobile number has **no PAID order** in the `Orders` sheet. This check becomes OTP-verified in Phase 3.
 - `FIRST_ORDER_MAX_QTY_PER_PRODUCT=1` (default) means one unit of each product is ₹199 and extra units are ₹399. That stops one person buying 20 units at ₹199. Set it to `0` to give ₹199 on every unit of the first order.
 
@@ -55,13 +55,13 @@ Without Google Sheets keys the API keeps data in memory, which is fine for tryin
    - `Enquiries`: name, phone, email, message, createdAt
 2. In Google Cloud Console create a **service account**, enable the **Google Sheets API**, and download a JSON key.
 3. Share the sheet with the service-account email (Editor).
-4. Put `GOOGLE_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL` and `GOOGLE_PRIVATE_KEY` into `server/.env`.
+4. Put `GOOGLE_SHEET_ID`, `GOOGLE_SERVICE_ACCOUNT_EMAIL` and `GOOGLE_PRIVATE_KEY` into `backend/.env`.
 
 ## Changing things
 
 | To change… | Edit |
 |---|---|
-| Prices / offer rule | `server/.env` |
+| Prices / offer rule | `backend/.env` |
 | Product text in any language | `client/src/data/products.js` |
 | Menu, buttons and page text | `client/src/i18n/translations.js` |
 | Logo / intro video / product photos | `client/public/media/` (keep the same file names) |
@@ -90,15 +90,15 @@ The tab contains an application-managed JSON snapshot split into Unicode-safe ch
 
 ### One-time migration
 
-From `server`, run `node scripts/migrate-settings.mjs` **before deploying this version**. It compares local `data/content.json` against the live public catalogue, creates an ignored backup in `server/data/backups/`, creates the settings tab, and verifies the saved snapshot. If a valid settings tab already exists, it does nothing. A different live catalogue, inaccessible sheet, or invalid existing tab stops migration rather than overwriting data.
+From `backend`, run `node scripts/migrate-settings.mjs` **before deploying this version**. It compares local `data/content.json` against the live public catalogue, creates an ignored backup in `backend/data/backups/`, creates the settings tab, and verifies the saved snapshot. If a valid settings tab already exists, it does nothing. A different live catalogue, inaccessible sheet, or invalid existing tab stops migration rather than overwriting data.
 
 After migration, restart/deploy the API. `/api/health` reports `contentStorage: "google-sheets"`. Changing the tracked JSON file no longer changes configured sites. Local development with no Google credentials retains file storage; local development using the production sheet edits the SAME live settings. Prefer the live admin for routine changes and a separate sheet for experiments. Writes are serialized within one API process; this is intended for one backend and one active editor, not concurrent independent writers.
 
-Validation: `node --test server/test/settings-store.test.mjs`.
+Validation: `node --test backend/test/settings-store.test.mjs`.
 
 ## Razorpay Standard Checkout
 
-Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in `server/.env` locally and in **Render → backend → Environment** for deployment. Restart/redeploy the API after changes. Keep the secret on the backend only. The frontend receives the public key ID from the create-order response; no Vite key variable is needed. Environment files are ignored by Git; `.env.example` contains placeholders only.
+Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in `backend/.env` locally and in **Render → backend → Environment** for deployment. Restart/redeploy the API after changes. Keep the secret on the backend only. The frontend receives the public key ID from the create-order response; no Vite key variable is needed. Environment files are ignored by Git; `.env.example` contains placeholders only.
 
 Use a Razorpay test key pair first. Configure automatic payment capture in the Razorpay dashboard. Only a captured payment with the correct order, amount and currency is recorded as paid. Authorised payments remain pending. Test payments use `TEST_PAID` in the existing Orders sheet, not `PAID`, and must not be fulfilled. They do not affect first-order eligibility.
 
@@ -111,8 +111,8 @@ Flow:
 
 Invalid/missing fields or signatures return 400; provider authentication failures return 401; other provider failures return 500; unconfigured credentials return 503; payments awaiting capture return 202. Failed verification never marks an order paid. Address/amount changes are locked once its payment order is created.
 
-To test, start both servers above, add a product, enter delivery details, and click **Pay securely with Razorpay**. Use the test options shown by Razorpay. Check success, modal cancellation and failure; confirm a successful test row says `TEST_PAID`. Use a separate test Google Sheet if you do not want test rows in your business sheet. Automated tests use fake storage and do not write customer data: `node --test server/test/*.test.mjs`. Build the client with `npm --prefix client run build`.
+To test, start both servers above, add a product, enter delivery details, and click **Pay securely with Razorpay**. Use the test options shown by Razorpay. Check success, modal cancellation and failure; confirm a successful test row says `TEST_PAID`. Use a separate test Google Sheet if you do not want test rows in your business sheet. Automated tests use fake storage and do not write customer data: `node --test backend/test/*.test.mjs`. Build the client with `npm --prefix client run build`.
 
 Retries reuse the saved provider order. If a browser callback is lost, **Check payment / retry** checks Razorpay for a captured payment before opening another modal. This integration does not include background webhook reconciliation: if the customer never returns, review the Razorpay dashboard before fulfilment. Writes are serialized within a single backend process, consistent with the existing Sheets storage; do not run independent backend writers against the same sheet.
 
-Deploy both client and server. Keep the existing Netlify API proxy. For real payments, activate your Razorpay account and replace the test pair with a live pair on Render; restart the backend and create a fresh checkout. Never put the secret in Netlify frontend variables, source code, or Git. Rotate keys shared outside your secret storage before production use.
+Deploy both client and backend. Keep the existing Netlify API proxy. For real payments, activate your Razorpay account and replace the test pair with a live pair on Render; restart the backend and create a fresh checkout. Never put the secret in Netlify frontend variables, source code, or Git. Rotate keys shared outside your secret storage before production use.

@@ -5,11 +5,10 @@ import {
   readToken, requireAdmin, resetAttempts, verifyOtp
 } from '../services/auth.js';
 import { sendLoginCode } from '../services/mailer.js';
-import { uploadImage } from '../services/media.js';
+import { uploadMedia } from '../services/media.js';
 import {
   getContent, updateContent, productsOf, ingredientGroupsOf, herbalDataOf,
   offersOf, seasonalContent, catalogueView, cheapestPricing, topOfferPercent, productPricing, topOfferView } from '../services/content.js';
-import { pairToAllLanguages, translateList, toAllLanguages } from '../services/translate.js';
 
 export const adminRouter = Router();
 
@@ -17,7 +16,6 @@ const LANGS = ['en', 'ta', 'te', 'hi'];
 const MAX_TEXT = 5000;
 
 const text = (value, max = MAX_TEXT) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
-const englishOf = (value) => String(value ?? '').split('|')[0].trim();
 const isDate = (value) => value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value);
 const slugify = (value) => {
   const slug = String(value ?? '')
@@ -28,32 +26,6 @@ const slugify = (value) => {
     .slice(0, 50);
   return slug || 'item';
 };
-
-const PRODUCT_TEXT_FIELDS = ['name', 'type', 'tagline', 'short', 'howToUse', 'caution'];
-
-/** Fills Tamil, Telugu and Hindi from the English text the owner typed. */
-async function translatedI18n(english) {
-  const items = [
-    ...PRODUCT_TEXT_FIELDS.map((key) => english[key] ?? ''),
-    ...(english.benefits ?? [])
-  ];
-  const result = await translateList(items);
-
-  const build = (lang) => {
-    const parts = result[lang];
-    const text = { ...english };
-    PRODUCT_TEXT_FIELDS.forEach((key, index) => {
-      text[key] = parts[index] || english[key] || '';
-    });
-    text.benefits = (english.benefits ?? []).map((benefit, index) => parts[PRODUCT_TEXT_FIELDS.length + index] || benefit);
-    return text;
-  };
-
-  return {
-    i18n: { en: english, ta: build('ta'), te: build('te'), hi: build('hi') },
-    translated: result.translated
-  };
-}
 
 const i18nFromBody = (fields) => ({
   name: text(fields?.name, 120),
@@ -71,6 +43,7 @@ const dashboardPayload = (content) => ({
   topOffer: topOfferView(content),
   pricing: cheapestPricing(content),
   herbalData: herbalDataOf(content),
+  about: content.about ?? null,
   ...seasonalContent(content),
   catalogue: catalogueView(content),
   ingredientGroups: ingredientGroupsOf(content)
@@ -81,7 +54,7 @@ const dashboardPayload = (content) => ({
 adminRouter.post('/login', async (req, res, next) => {
   try {
     if (!authConfigured) {
-      return res.status(503).json({ error: 'Owner login is not configured. Add ADMIN_EMAIL, ADMIN_PASSWORD and SESSION_SECRET to server/.env.' });
+      return res.status(503).json({ error: 'Owner login is not configured. Add ADMIN_EMAIL, ADMIN_PASSWORD and SESSION_SECRET to backend/.env.' });
     }
     const ip = req.ip ?? 'unknown';
     if (!allowAttempt(ip)) return res.status(429).json({ error: 'Too many tries. Please wait 15 minutes.' });
@@ -176,8 +149,11 @@ adminRouter.put('/herbal-data', requireAdmin, async (req, res, next) => {
       ingredients: count(req.body?.ingredients, current.ingredients),
       ingredientsSuffix: text(req.body?.ingredientsSuffix, 8)
     };
-    const content = await updateContent((draft) => { draft.herbalData = herbalData; });
-    res.json({ ok: true, herbalData: herbalDataOf(content) });
+    const content = await updateContent((draft) => {
+      draft.herbalData = herbalData;
+      if (req.body?.about) draft.about = { title: text(req.body.about.title, 160), message: text(req.body.about.message, 4000) };
+    });
+    res.json({ ok: true, herbalData: herbalDataOf(content), about: content.about ?? null });
   } catch (e) { next(e); }
 });
 
@@ -195,7 +171,14 @@ adminRouter.post('/products', requireAdmin, async (req, res, next) => {
 
     const image = text(req.body?.image, 600);
     const cardImage = text(req.body?.cardImage, 600) || image;
-    const { i18n, translated } = await translatedI18n(fields);
+    const gallery = Array.isArray(req.body?.gallery)
+      ? req.body.gallery.map((u) => text(u, 600)).filter(Boolean).slice(0, 8)
+      : [];
+    const taxNote = text(req.body?.taxNote, 160);
+    const shippingNote = text(req.body?.shippingNote, 160);
+    // English input is translated and saved atomically by updateContent.
+    const i18n = { en: fields };
+    const translated = true;
     const fallbackPricing = productPricing({}, content);
     const priceInput = Math.round(Number(req.body?.price));
     const product = {
@@ -204,10 +187,14 @@ adminRouter.post('/products', requireAdmin, async (req, res, next) => {
       price: Number.isFinite(priceInput) && priceInput >= 1 && priceInput <= 100000 ? priceInput : fallbackPricing.regular,
       size: text(req.body?.size, 60),
       accent: /^#[0-9a-fA-F]{3,8}$/.test(text(req.body?.accent, 9)) ? text(req.body?.accent, 9) : '#2e7d32',
-      inStock: true,
+      inStock: req.body?.inStock === false ? false : true,
       order: catalogue.length,
       cardImage,
       images: image ? { en: image } : {},
+      ...(gallery.length ? { gallery } : {}),
+      ...(taxNote ? { taxNote } : {}),
+      ...(shippingNote ? { shippingNote } : {}),
+      ...(req.body?.hideDemoVideo ? { hideDemoVideo: true } : {}),
       i18n
     };
 
@@ -254,14 +241,34 @@ adminRouter.put('/products/:id', requireAdmin, async (req, res, next) => {
       next_.images = images;
     }
     if (typeof body.cardImage === 'string') next_.cardImage = text(body.cardImage, 600);
+    if (typeof body.inStock === 'boolean') next_.inStock = body.inStock;
+    if (typeof body.hideDemoVideo === 'boolean') {
+      if (body.hideDemoVideo) next_.hideDemoVideo = true;
+      else delete next_.hideDemoVideo;
+    }
+    // Empty text removes the product's own note, so the storefront falls back to the standard line.
+    if (typeof body.taxNote === 'string') {
+      const note = text(body.taxNote, 160);
+      if (note) next_.taxNote = note;
+      else delete next_.taxNote;
+    }
+    if (typeof body.shippingNote === 'string') {
+      const note = text(body.shippingNote, 160);
+      if (note) next_.shippingNote = note;
+      else delete next_.shippingNote;
+    }
+    if (Array.isArray(body.gallery)) {
+      const gallery = body.gallery.map((u) => text(u, 600)).filter(Boolean).slice(0, 8);
+      if (gallery.length) next_.gallery = gallery;
+      else delete next_.gallery;
+    }
 
-    let translated = false;
+    // English input is translated and saved atomically by updateContent.
+    let translated = true;
     if (body.i18n && typeof body.i18n === 'object') {
       const fields = i18nFromBody(body.i18n.en ?? body.i18n);
       if (!fields.name) return res.status(400).json({ error: 'Please give the product a name.' });
-      const result = await translatedI18n(fields);
-      next_.i18n = result.i18n;
-      translated = result.translated;
+      next_.i18n = { en: fields };
     }
 
     const saved = await updateContent((draft) => {
@@ -299,28 +306,28 @@ adminRouter.post('/ingredients', requireAdmin, async (req, res, next) => {
 
     let group = groups.find((g) => g.key === slugify(groupName) || g.product.toLowerCase() === groupName.toLowerCase());
     if (!group) {
-      group = { key: slugify(groupName), product: groupName, order: groups.length, entries: [] };
+      group = {
+        key: slugify(groupName),
+        product: groupName,
+        // English input is translated and saved atomically by updateContent.
+        productLabel: groupName,
+        order: groups.length,
+        entries: []
+      };
       groups.push(group);
     }
 
     // The short kind written next to the product name on the ingredients page (e.g. "Hair oil").
     const groupLabel = text(req.body?.groupLabel, 80);
-    let labelTranslated = false;
-    if (groupLabel) {
-      const translatedLabel = await toAllLanguages(groupLabel);
-      group.label = translatedLabel.value;
-      labelTranslated = translatedLabel.translated;
-    }
+    if (groupLabel) group.label = groupLabel;
 
     let key = slugify(name);
     if (group.entries.some((e) => e.key === key)) key = `${key}-${Date.now().toString().slice(-4)}`;
 
-    const translated = await pairToAllLanguages(name, description);
-
     group.entries.push({
       key,
-      label: translated.label,
-      description: translated.description,
+      label: name,
+      description,
       image: text(req.body?.image, 600),
       order: group.entries.length,
       updatedAt: new Date().toISOString()
@@ -329,7 +336,7 @@ adminRouter.post('/ingredients', requireAdmin, async (req, res, next) => {
     const saved = await updateContent((draft) => { draft.ingredients = groups; });
     res.status(201).json({
       ok: true,
-      translated: translated.translated && (!groupLabel || labelTranslated),
+      translated: true,
       ingredientGroups: ingredientGroupsOf(saved)
     });
   } catch (e) { next(e); }
@@ -343,12 +350,12 @@ adminRouter.put('/ingredient-groups/:key', requireAdmin, async (req, res, next) 
     if (!group) return res.status(404).json({ error: 'Unknown ingredient group.' });
 
     const label = text(req.body?.label, 80);
-    const translated = label ? await toAllLanguages(label) : { value: '', translated: false };
-    group.label = translated.value;
+    // English input is translated and saved atomically by updateContent.
+    group.label = label;
     group.updatedAt = new Date().toISOString();
 
     const saved = await updateContent((draft) => { draft.ingredients = groups; });
-    res.json({ ok: true, translated: translated.translated, ingredientGroups: ingredientGroupsOf(saved) });
+    res.json({ ok: true, translated: true, ingredientGroups: ingredientGroupsOf(saved) });
   } catch (e) { next(e); }
 });
 
@@ -365,16 +372,16 @@ adminRouter.put('/ingredients/:group/:key', requireAdmin, async (req, res, next)
     if (!name) return res.status(400).json({ error: 'Please give the ingredient a name.' });
 
     const description = typeof req.body?.description === 'string' ? text(req.body.description, 1200) : null;
-    const translated = await pairToAllLanguages(name, description ?? englishOf(entry.description));
-    entry.label = translated.label;
-    if (description !== null) entry.description = translated.description;
+    // English input is translated and saved atomically by updateContent.
+    entry.label = name;
+    if (description !== null) entry.description = description;
     if (typeof req.body?.image === 'string') entry.image = text(req.body.image, 600);
     entry.updatedAt = new Date().toISOString();
 
     const saved = await updateContent((draft) => { draft.ingredients = groups; });
     res.json({
       ok: true,
-      translated: translated.translated,
+      translated: true,
       ingredientGroups: ingredientGroupsOf(saved)
     });
   } catch (e) { next(e); }
@@ -415,6 +422,7 @@ adminRouter.put(['/offers/:id', '/offer'], requireAdmin, async (req, res, next) 
       return res.status(400).json({ error: 'Enter the offer percentage (1 to 90).' });
     }
 
+    // English input is translated and saved atomically by updateContent.
     const content = await updateContent((draft) => {
       const offers = offersOf(draft);
       const id = req.params.id ?? 'legacy';
@@ -425,7 +433,7 @@ adminRouter.put(['/offers/:id', '/offer'], requireAdmin, async (req, res, next) 
       draft.offers = offers;
       delete draft.offer;
     });
-    res.json({ ok: true, ...seasonalContent(content) });
+    res.json({ ok: true, translated: true, ...seasonalContent(content) });
   } catch (e) { next(e); }
 });
 
@@ -441,7 +449,7 @@ adminRouter.delete(['/offers/:id', '/offer'], requireAdmin, async (req, res, nex
 
 adminRouter.post('/upload', requireAdmin, async (req, res, next) => {
   try {
-    const result = await uploadImage(req.body?.dataUrl);
+    const result = await uploadMedia(req.body?.dataUrl);
     res.status(201).json(result);
   } catch (e) {
     res.status(e.status ?? 500).json({ error: e.message });

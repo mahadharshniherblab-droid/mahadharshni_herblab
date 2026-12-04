@@ -1,10 +1,11 @@
 // Production uses the Netlify /api proxy; development uses Vite's local proxy.
+import { requestCartQuote } from './lib/cart-quote.js';
 const BASE = import.meta.env.PROD ? '' : (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '');
 
 async function request(path, options = {}) {
-  const { headers, ...rest } = options;
+  const { headers, timeoutMs = 60000, ...rest } = options;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 60000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(`${BASE}${path}`, {
       ...rest,
@@ -33,10 +34,16 @@ async function request(path, options = {}) {
 export const fetchCatalogue = () => request('/api/products');
 
 export const fetchQuote = (items, phone) =>
-  request('/api/cart/quote', { method: 'POST', body: JSON.stringify({ items, phone }) });
+  requestCartQuote(() => request('/api/cart/quote', { method: 'POST', body: JSON.stringify({ items, phone }), timeoutMs: 15000 }));
 
 export const sendEnquiry = (payload) =>
   request('/api/enquiries', { method: 'POST', body: JSON.stringify(payload) });
+
+// Reviews are shared across every visitor - stored on the owner's Google Sheet.
+export const fetchReviews = (slug) => request(`/api/reviews/${encodeURIComponent(slug)}`);
+
+export const submitReview = (slug, payload) =>
+  request(`/api/reviews/${encodeURIComponent(slug)}`, { method: 'POST', body: JSON.stringify(payload) });
 
 /** Everything the owner has published from the admin dashboard. */
 export const fetchContent = () => request('/api/content');

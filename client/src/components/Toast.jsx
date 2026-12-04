@@ -1,3 +1,4 @@
+import SafeImage from './SafeImage.jsx';
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useLang } from '../context/LangContext.jsx';
@@ -16,7 +17,7 @@ export default function Toast() {
   if (!toast) return null;
   return (
     <div className="toast" key={toast.id} role="status">
-      {toast.img && <img src={toast.img} alt="" />}
+      {toast.img && <SafeImage src={toast.img} alt="" />}
       <div className="toast__body">
         <strong><span className="toast__check" aria-hidden="true">✓</span> {toast.text}</strong>
         {topOffer.percent > 0 && <small>{t('fx.offerTitle', { off: topOffer.percent })} · {t('fx.firstOrder')}</small>}

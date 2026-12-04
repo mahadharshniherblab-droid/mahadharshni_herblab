@@ -1,3 +1,4 @@
+import SafeImage from './SafeImage.jsx';
 import { useRef, useState } from 'react';
 import { useLang } from '../context/LangContext.jsx';
 import { MEDIA } from '../lib/media.js';
@@ -36,7 +37,7 @@ export default function HeroLogo() {
     <div className="hero__visual" ref={box} onPointerMove={tilt} onPointerLeave={reset}>
       <span className="hero__ring hero__ring--dashed" aria-hidden="true" />
       <button type="button" className="hero__logo-btn" onClick={tap} aria-label="Mahadharshni Herblab">
-        <img key={spin} className={spin ? 'is-spinning' : ''} src={MEDIA + 'logo.png'} alt="Mahadharshni Herblab" fetchPriority="high" />
+        <SafeImage key={spin} className={spin ? 'is-spinning' : ''} src={MEDIA + 'logo.png'} alt="Mahadharshni Herblab" fetchPriority="high" />
         <span className="hero__glare" aria-hidden="true" />
       </button>
       <span className={'hero__bubble' + (hint ? ' is-on' : '')} aria-live="polite">{hint ? '✨ ' + t('tagline') : ''}</span>

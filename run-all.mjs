@@ -1,4 +1,7 @@
-// Starts the Herblab API (port 5000) and website (port 4173) in one window.
+// Starts the Herblab API (port 5000) and website (port 5173) in one window.
+// The website is the real client (Vite dev server reading client/src directly),
+// not a separately-built copy - so any edit saved in client/src shows up here
+// the moment the page reloads, with nothing extra to rebuild or copy.
 // Uses process.execPath and path.join, so spaces or brackets in the folder
 // name can never break it the way a .bat launcher can.
 import { spawn, execSync } from 'node:child_process';
@@ -43,8 +46,8 @@ function freePort(port) {
   }
 }
 
-function start(tag, script, cwd) {
-  const child = spawn(process.execPath, [script], { cwd });
+function start(tag, cmd, args, cwd) {
+  const child = spawn(cmd, args, { cwd });
   child.stdout.on('data', (d) => say(tag, d.toString()));
   child.stderr.on('data', (d) => say(tag, d.toString()));
   child.on('error', (e) => say(tag, `failed to start: ${e.message}\n`));
@@ -52,7 +55,7 @@ function start(tag, script, cwd) {
   return child;
 }
 
-const url = 'http://localhost:4173';
+const url = 'http://localhost:5173';
 
 async function waitForSite() {
   for (let i = 0; i < 60; i++) {
@@ -66,12 +69,13 @@ async function waitForSite() {
 }
 
 console.log('Mahadharshni Herblab - starting local servers...\n');
-freePort(4173);
+freePort(5173);
 freePort(5000);
 await new Promise((r) => setTimeout(r, 800));
 
-const api = start('api', join(root, 'server', 'src', 'index.js'), join(root, 'server'));
-const site = start('site', join(root, 'preview', 'preview-server.mjs'), join(root, 'preview'));
+const api = start('api', process.execPath, [join(root, 'backend', 'src', 'index.js')], join(root, 'backend'));
+const viteBin = join(root, 'client', 'node_modules', 'vite', 'bin', 'vite.js');
+const site = start('site', process.execPath, [viteBin], join(root, 'client'));
 
 waitForSite().then((up) => {
   if (up) {
