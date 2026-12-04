@@ -1,0 +1,10 @@
+{
+  "name": "mahadharshni-herblab",
+  "compatibility_date": "2024-12-01",
+  "main": "worker/index.js",
+  "assets": {
+    "directory": "./client/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  }
+}
