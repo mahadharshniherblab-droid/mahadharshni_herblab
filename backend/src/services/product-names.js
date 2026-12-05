@@ -1,3 +1,4 @@
+import { convertText } from './openai-translation.js';
 import { DEFAULT_CATALOGUE } from '../config/catalogue.js';
 import { approvedProductName } from '../../../shared/product-names.mjs';
 
@@ -27,25 +28,17 @@ export async function transliterateProductName(name) {
   const tokens = [...new Set(source.match(/[A-Za-z]+/g) ?? [])];
   const values = {};
   let complete = true;
-  await Promise.all(targets.map(async lang => {
-    try {
-      const converted = await Promise.all(tokens.map(async token => {
-        const query = new URLSearchParams({ text: token, itc: `${lang}-t-i0-und`, num: '1' });
-        const response = await fetch(`https://inputtools.google.com/request?${query}`, { signal: AbortSignal.timeout(9000) });
-        if (!response.ok) throw new Error('Name conversion unavailable');
-        const data = await response.json();
-        const candidate = data?.[0] === 'SUCCESS' ? data?.[1]?.[0]?.[1]?.[0] : null;
-        if (typeof candidate !== 'string' || !scripts[lang].test(candidate) || /[A-Za-z]/.test(candidate)) throw new Error('Invalid name conversion');
-        return [token, candidate];
-      }));
-      const mapping = new Map(converted);
+  try {
+    const converted = tokens.length ? await convertText(tokens, 'phonetic') : Object.fromEntries(targets.map(lang => [lang, []]));
+    for (const lang of targets) {
+      if (converted[lang].some(candidate => !scripts[lang].test(candidate) || /[A-Za-z]/.test(candidate))) throw new Error('Invalid name conversion');
+      const mapping = new Map(tokens.map((token, i) => [token, converted[lang][i]]));
       values[lang] = source.replace(/[A-Za-z]+/g, token => mapping.get(token));
-    } catch {
-      // Retain the name, never substitute a translation of its meaning.
-      values[lang] = source;
-      complete = false;
     }
-  }));
+  } catch {
+    for (const lang of targets) values[lang] = source;
+    complete = false;
+  }
   const result = { values, translated: complete };
   if (complete) cache.set(source, result);
   return result;
