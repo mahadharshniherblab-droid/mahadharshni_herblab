@@ -73,7 +73,7 @@ freePort(5173);
 freePort(5000);
 await new Promise((r) => setTimeout(r, 800));
 
-const api = start('api', process.execPath, [join(root, 'backend', 'src', 'index.js')], join(root, 'backend'));
+const api = start('api', process.execPath, ['--watch', join(root, 'backend', 'src', 'index.js')], join(root, 'backend'));
 const viteBin = join(root, 'client', 'node_modules', 'vite', 'bin', 'vite.js');
 const site = start('site', process.execPath, [viteBin], join(root, 'client'));
 

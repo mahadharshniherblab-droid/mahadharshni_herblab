@@ -168,7 +168,10 @@ export default function ProductCard({ id, index = 0 }) {
         </div>
         <Link className="card__description" to={`/product/${p.slug}`}>
         <p className="card__type">{c.type}</p>
-        <Price regular={p.price} />
+        <div className="card__price-row">
+          <Price regular={p.price} />
+          <span className="card__size card__size--mobile">{productNote(p, 'size', lang)}</span>
+        </div>
         <span className="card__rating-stars" role="img" aria-label={`${t('product.ratingsReviews')}: ${rating.average.toFixed(1)} / 5`}>
           {starString(rating.average)}
         </span>
