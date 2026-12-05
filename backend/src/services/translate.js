@@ -18,22 +18,31 @@ const BROWSER_HEADERS = {
 async function translateOnce(text, target) {
   const url = `${ENDPOINT}?client=gtx&sl=en&tl=${target}&dt=t&q=${encodeURIComponent(text)}`;
   const res = await fetch(url, { headers: BROWSER_HEADERS, signal: AbortSignal.timeout(9000) });
-  if (!res.ok) throw new Error(`Translation request failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(`Translation request failed (${res.status})`), { status: res.status });
   const data = await res.json();
   const out = (data?.[0] ?? []).map((part) => part?.[0] ?? '').join('').trim();
   if (!out) throw new Error('Translation came back empty');
   return out;
 }
 
-/** One retry after a short pause - covers the occasional transient 403/timeout. */
+// Google's free endpoint rate-limits with 429 when it sees too many requests in a short
+// window (e.g. from heavy admin testing). A quick retry just hits the same limit again,
+// so this backs off for a few seconds between attempts, giving the limit time to clear.
+const RETRY_DELAYS_MS = [1500, 4000, 8000];
 async function translate(text, target) {
-  try {
-    return await translateOnce(text, target);
-  } catch (error) {
-    console.error(`[translate] ${target} attempt 1 failed: ${error.message} - retrying once`);
-    await new Promise((r) => setTimeout(r, 600));
-    return translateOnce(text, target);
+  let lastError;
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      return await translateOnce(text, target);
+    } catch (error) {
+      lastError = error;
+      if (attempt === RETRY_DELAYS_MS.length) break;
+      const wait = RETRY_DELAYS_MS[attempt];
+      console.error(`[translate] ${target} attempt ${attempt + 1} failed: ${error.message} - retrying in ${wait}ms`);
+      await new Promise((r) => setTimeout(r, wait));
+    }
   }
+  throw lastError;
 }
 
 /**
