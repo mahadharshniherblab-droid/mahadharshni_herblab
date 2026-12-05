@@ -2,17 +2,21 @@
 // so the dashboard only needs one language while the site still shows all four.
 //
 // Uses Google's free translate endpoint first, the same one the "niks" sibling
-// project relies on in production. In practice Google's endpoint can rate-limit
-// (429) an entire shared Render IP for extended periods, completely unrelated to
-// this site's own traffic - when that happens, MyMemory (a real public translation
-// API, not a reverse-engineered one, so it isn't affected by whatever is throttling
-// Google for this IP) is tried as a fallback before giving up. Content.js's
-// background refresher still retries every 60 seconds forever on top of this, for
-// whatever occasionally still fails both.
+// project relies on in production. In practice Google's endpoint (and even MyMemory,
+// an independent public API) can both end up rate-limited on a shared Render IP at
+// once - not this site's own traffic, just whatever else that IP is used for. When
+// that happens, DeepL is tried last: it's a keyed API (DEEPL_API_KEY), so its quota
+// belongs to this site's own account, not to whatever reputation the shared IP has
+// with anyone else. DeepL isn't called at all if DEEPL_API_KEY isn't set - everything
+// above still works exactly as before without it. Content.js's background refresher
+// still retries every 60 seconds forever on top of all of this, for whatever
+// occasionally still fails every provider.
 import { transliterateProductName } from './product-names.js';
 import { lookupText, rememberText } from './translation-dictionary.js';
 const ENDPOINT = 'https://translate.googleapis.com/translate_a/single';
 const MYMEMORY_ENDPOINT = 'https://api.mymemory.translated.net/get';
+const DEEPL_ENDPOINT = 'https://api-free.deepl.com/v2/translate';
+const DEEPL_TARGET_CODES = { ta: 'TA', te: 'TE', hi: 'HI' };
 const TARGETS = ['ta', 'te', 'hi'];
 // Google keeps this marker intact, so several fields can travel in one request.
 const SEPARATOR = ' §§ ';
@@ -49,6 +53,24 @@ async function translateViaMyMemory(text, target) {
   return out;
 }
 
+async function translateViaDeepL(text, target) {
+  const key = process.env.DEEPL_API_KEY;
+  if (!key) throw new Error('DeepL not configured (no DEEPL_API_KEY)');
+  const res = await fetch(DEEPL_ENDPOINT, {
+    method: 'POST',
+    headers: { Authorization: `DeepL-Auth-Key ${key}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ text, source_lang: 'EN', target_lang: DEEPL_TARGET_CODES[target] }),
+    signal: AbortSignal.timeout(9000)
+  });
+  // 456 = this account's free quota is used up for the month; 429/5xx are transient.
+  // Neither is worth retrying right now - the 60s background refresher will try again.
+  if (!res.ok) throw Object.assign(new Error(`DeepL request failed (${res.status})`), { status: res.status });
+  const data = await res.json();
+  const out = String(data?.translations?.[0]?.text ?? '').trim();
+  if (!out) throw new Error('DeepL came back empty');
+  return out;
+}
+
 // Kept short on purpose: a failed attempt no longer blocks a save (publish-translations.js
 // leaves the field in English and content.js's background refresher retries every 60s
 // forever), so there's no value in making a request wait long for a retry that's unlikely
@@ -68,14 +90,22 @@ async function translate(text, target) {
       await new Promise((r) => setTimeout(r, wait));
     }
   }
-  // Google failed both attempts - a completely separate provider before giving up on
-  // this round. This is what actually recovers from a sustained Google rate-limit
+  // Google failed both attempts - try a completely separate provider before giving up
+  // on this round. This is what actually recovers from a sustained Google rate-limit
   // (429) on this IP, since MyMemory has its own, unrelated quota.
   try {
     return await translateViaMyMemory(text, target);
   } catch (fallbackError) {
     console.error(`[translate] ${target} MyMemory fallback also failed: ${fallbackError.message}`);
-    throw lastError;
+    // Last resort: a keyed provider whose quota belongs to this site's own account,
+    // not to the shared Render IP - so even if the IP itself is rate-limited
+    // everywhere, this still goes through. Silently skipped if not configured.
+    try {
+      return await translateViaDeepL(text, target);
+    } catch (deeplError) {
+      console.error(`[translate] ${target} DeepL fallback also failed: ${deeplError.message}`);
+      throw lastError;
+    }
   }
 }
 
