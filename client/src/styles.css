@@ -523,7 +523,7 @@ html[data-theme='dark'] .related-card__media img.is-blend { mix-blend-mode: norm
   .shop-section--page .card .price__offer { font-size: 1.4rem; }
   .shop-section:not(.shop-section--page) .price__offer { font-size: 1.15rem; }
   .shop-section .card__actions { flex-direction: row; gap: .35rem; margin-top: .2rem; }
-  .shop-section .card__actions .btn { flex: 1; font-size: .72rem; padding: .45rem .3rem; min-width: 0; width: auto; white-space: nowrap; }
+  .shop-section .card__actions .btn { flex: 1; font-size: .72rem; padding: .4rem .3rem; min-width: 0; width: auto; min-height: 2.2rem; white-space: nowrap; }
 }
 @media (max-width: 360px) {
   /* Narrow phones: keep both buttons on one line inside the half-width card */
