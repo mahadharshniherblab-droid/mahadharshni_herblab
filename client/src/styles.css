@@ -753,6 +753,11 @@ html[data-theme='dark'] .cart-row img { background: var(--surface); }
    ========================================================================== */
 section[id] { scroll-margin-top: calc(var(--topbar-h, 120px) - 1px); }
 html { scroll-behavior: smooth; }
+/* A <dialog> shown with showModal() doesn't stop the page behind it from scrolling
+   on its own (mouse wheel/trackpad still reach it) - lock the page while any of our
+   dialogs (welcome pop-up, ingredient detail) are open, so only the dialog itself
+   can be scrolled, and only once the person actually interacts with it. */
+html:has(dialog[open]), body:has(dialog[open]) { overflow: hidden; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---- 1. First-order offer bar ---- */
