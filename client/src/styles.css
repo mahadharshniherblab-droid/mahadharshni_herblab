@@ -1469,24 +1469,15 @@ h1.checkout-page-title { font-size: 2.2rem; line-height: 1.25; margin: 0 0 1.25r
 .pdp__buy .btn--lg { min-width: 0; white-space: nowrap; line-height: 1.5; text-align: center; }
 
 /* Shared by current and future product cards; desktop keeps its existing layout. */
-.card__price-row { display: contents; }
-.card__size--mobile { display: none; }
 @media (max-width: 650px) {
   .card .card__heading {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
     gap: .25rem;
   }
   .card .card__title { margin-bottom: 0; }
-  .card .card__heading .card__size { display: none; }
-  .card .card__price-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: .25rem .5rem;
-  }
-  .card .card__size--mobile { display: inline-block; margin-left: auto; }
+  .card .card__heading .card__size { white-space: nowrap; }
   .card .card__actions { gap: .375rem; }
   .card .card__actions .btn {
     font-size: clamp(.625rem, 2.8vw, .75rem);
