@@ -8,6 +8,7 @@
 // which keeps retrying every 60 seconds, forever, completely decoupled from any
 // particular save or page visit, exactly like niks's translation scheduler.
 import { transliterateProductName } from './product-names.js';
+import { lookupText, rememberText } from './translation-dictionary.js';
 const ENDPOINT = 'https://translate.googleapis.com/translate_a/single';
 const TARGETS = ['ta', 'te', 'hi'];
 // Google keeps this marker intact, so several fields can travel in one request.
@@ -68,33 +69,46 @@ export async function translateList(items) {
   const nonEmpty = list.map((text, index) => ({ text, index })).filter((entry) => entry.text);
   if (!nonEmpty.length) return { ta: list, te: list, hi: list, translated: false };
 
-  const joined = nonEmpty.map((entry) => entry.text).join(SEPARATOR);
   const result = {};
   let succeeded = 0;
 
   await Promise.all(TARGETS.map(async (lang) => {
     const out = [...list];
-    let langOk = false;
-    try {
-      const text = await translate(joined, lang);
-      const parts = text.split(/§§/).map((part) => part.trim());
-      if (parts.length === nonEmpty.length && parts.every(Boolean)) {
-        nonEmpty.forEach((entry, i) => { out[entry.index] = parts[i]; });
-        langOk = true;
-      } else {
-        throw new Error(`Delimiter mismatch (${parts.length} vs ${nonEmpty.length})`);
-      }
-    } catch (error) {
-      if (nonEmpty.length > 1 && error.message.startsWith('Delimiter mismatch')) {
-        try {
-          const singleResults = await Promise.all(nonEmpty.map(entry => translate(entry.text, lang)));
-          nonEmpty.forEach((entry, i) => { out[entry.index] = singleResults[i]; });
-          langOk = true;
-        } catch (singleError) {
-          console.error(`[translate] ${lang} falling back to English:`, singleError.message);
+    let langOk = true;
+
+    // Anything this exact string has already produced for this language - anywhere on
+    // the site, from any previous save - is reused with no network call at all. Only
+    // genuinely new/changed text goes to Google.
+    const pending = [];
+    for (const entry of nonEmpty) {
+      const cached = lookupText(lang, entry.text);
+      if (cached !== undefined) out[entry.index] = cached;
+      else pending.push(entry);
+    }
+
+    if (pending.length) {
+      const joined = pending.map((entry) => entry.text).join(SEPARATOR);
+      try {
+        const text = await translate(joined, lang);
+        const parts = text.split(/§§/).map((part) => part.trim());
+        if (parts.length === pending.length && parts.every(Boolean)) {
+          pending.forEach((entry, i) => { out[entry.index] = parts[i]; rememberText(lang, entry.text, parts[i]); });
+        } else {
+          throw new Error(`Delimiter mismatch (${parts.length} vs ${pending.length})`);
         }
-      } else {
-        console.error(`[translate] ${lang} falling back to English:`, error.message);
+      } catch (error) {
+        if (pending.length > 1 && error.message.startsWith('Delimiter mismatch')) {
+          try {
+            const singleResults = await Promise.all(pending.map(entry => translate(entry.text, lang)));
+            pending.forEach((entry, i) => { out[entry.index] = singleResults[i]; rememberText(lang, entry.text, singleResults[i]); });
+          } catch (singleError) {
+            console.error(`[translate] ${lang} falling back to English:`, singleError.message);
+            langOk = false;
+          }
+        } else {
+          console.error(`[translate] ${lang} falling back to English:`, error.message);
+          langOk = false;
+        }
       }
     }
     result[lang] = out;

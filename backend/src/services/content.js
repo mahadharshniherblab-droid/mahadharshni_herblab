@@ -10,6 +10,7 @@ import { createSettingsStore } from './settings-store.js';
 import { publishTranslations } from './publish-translations.js';
 import { NAME_MODE, transliterateProductName, productNameToAllLanguages } from './product-names.js';
 import { translateList, translateProductFields, translateProductNotes, toAllLanguages, pairToAllLanguages } from './translate.js';
+import { hydrateDictionaryOnce, snapshotDictionary, dictionaryDirty } from './translation-dictionary.js';
 import { DEFAULT_SHIPPING_THRESHOLD, DEFAULT_SHIPPING_FEE } from '../../../shared/shipping.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -21,7 +22,7 @@ const DEFAULT_PRICE = Number(process.env.REGULAR_PRICE ?? 399);
 const DEFAULT_DISCOUNT = Number(process.env.DISCOUNT_PERCENT ?? 10);
 
 // products/ingredients stay `null` until the owner changes them, so the defaults stay live.
-const EMPTY = { pricing: {}, topOffer: {}, herbalData: {}, products: null, ingredients: null, offer: null };
+const EMPTY = { pricing: {}, topOffer: {}, herbalData: {}, products: null, ingredients: null, offer: null, translationDictionary: null };
 
 let cache = null;
 let cachedMtime = 0;
@@ -92,6 +93,7 @@ let pendingWrite = Promise.resolve();
 export function updateContent(mutator) {
   const write = pendingWrite.then(async () => {
     const previous = await (cloud ? readCloud() : getContent());
+    hydrateDictionaryOnce(previous.translationDictionary);
     const next = structuredClone(previous);
     mutator(next);
     await publishTranslations(next, {
@@ -100,6 +102,7 @@ export function updateContent(mutator) {
       ingredients: ingredientGroupsOf(previous),
       offers: offersOf(previous)
     });
+    if (dictionaryDirty()) next.translationDictionary = snapshotDictionary();
     const saved = await persist(next);
     scheduleTranslationRefresh(); // fire-and-forget - never blocks this save
     return saved;
@@ -169,6 +172,7 @@ function blankDraftSelfReference(view) {
 
 async function runTranslationRefresh() {
   const current = await (cloud ? readCloud() : getContent());
+  hydrateDictionaryOnce(current.translationDictionary);
   const view = {
     ...current,
     products: productsOf(current),
@@ -182,13 +186,15 @@ async function runTranslationRefresh() {
   await publishTranslations(draft, baseline);
 
   const changed = JSON.stringify(draft) !== JSON.stringify(view);
-  if (changed) {
+  const dictChanged = dictionaryDirty();
+  if (changed || dictChanged) {
     const next = { ...current };
     if (current.products) next.products = draft.products;
     if (current.ingredients) next.ingredients = draft.ingredients;
     if (current.offers) next.offers = draft.offers;
     else if (current.offer && draft.offers[0]) next.offer = { ...current.offer, i18n: draft.offers[0].i18n };
     if (current.about) next.about = draft.about;
+    if (dictChanged) next.translationDictionary = snapshotDictionary();
     await persist(next);
   }
   return hasIncompleteTranslations(draft);
