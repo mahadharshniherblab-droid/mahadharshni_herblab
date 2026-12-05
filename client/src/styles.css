@@ -1460,15 +1460,13 @@ h1.checkout-page-title { font-size: 2.2rem; line-height: 1.25; margin: 0 0 1.25r
 
 .cart__summary .btn[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 
-/* Translated actions may wrap; never crop a label to keep a fixed button height. */
 .card .card__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
 .card .card__actions .btn, .shop-section .card__actions .btn {
   min-width: 0; width: 100%; height: auto; min-height: 2.75rem;
-  white-space: normal; overflow-wrap: anywhere; line-height: 1.5;
+  white-space: nowrap; line-height: 1.5;
   text-align: center; padding: .55rem .4rem;
 }
-.pdp__buy .btn--lg { min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; text-align: center; }
-html:not([data-lang='en']) .pdp__buy .btn--lg { flex: 1 1 8rem; }
+.pdp__buy .btn--lg { min-width: 0; white-space: nowrap; line-height: 1.5; text-align: center; }
 
 /* Keep future product names and descriptions inside the existing layout. */
 .card__heading { flex-wrap: wrap; }
