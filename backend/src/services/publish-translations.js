@@ -15,14 +15,23 @@ const complete = (value) => ['en', 'ta', 'te', 'hi'].every(lang => value?.[lang]
 export async function publishTranslations(next, previous, translators = { translateProductFields, translateProductNotes, pairToAllLanguages, toAllLanguages, transliterateProductName }) {
   for (const product of next.products ?? []) {
     const old = previous.products?.find(p => p.id === product.id);
+    let namesCoveredThisRound = false;
     if (same(product.i18n?.en, old?.i18n?.en) && complete(old?.i18n)) {
       product.i18n = structuredClone(old.i18n);
     } else if (!complete(product.i18n)) {
+      // translateProductFields already transliterates the name as part of this call, so a
+      // success here fully covers the name too - no need for the separate name-only step below.
       const english = product.i18n?.en ?? {};
       const result = await translators.translateProductFields(english);
-      product.i18n = result.translated ? result.i18n : { en: english };
+      if (result.translated) {
+        product.i18n = result.i18n;
+        product.nameMode = NAME_MODE;
+        namesCoveredThisRound = true;
+      } else {
+        product.i18n = { en: english };
+      }
     }
-    if (complete(product.i18n) && (product.nameMode !== NAME_MODE || product.i18n.en.name !== old?.i18n?.en?.name)) {
+    if (!namesCoveredThisRound && complete(product.i18n) && (product.nameMode !== NAME_MODE || product.i18n.en.name !== old?.i18n?.en?.name)) {
       const names = await translators.transliterateProductName(product.i18n.en.name);
       if (names.translated) {
         for (const lang of ['ta', 'te', 'hi']) product.i18n[lang].name = names.values[lang];

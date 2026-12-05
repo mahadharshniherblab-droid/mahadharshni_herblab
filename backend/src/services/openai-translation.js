@@ -1,7 +1,10 @@
 const languages = ['ta', 'te', 'hi'];
 const cache = new Map();
 const pending = new Map();
-const delays = [1500, 4000, 8000];
+// Kept short: a failed translation no longer blocks a save (publish-translations.js leaves
+// the field in English and retries on the next read), so there's no value in making an
+// admin wait ~13s per field for retries that are unlikely to succeed any sooner.
+const delays = [400, 900];
 const scripts = { ta: /[\u0b80-\u0bff]/, te: /[\u0c00-\u0c7f]/, hi: /[\u0900-\u097f]/ };
 
 async function request(items, mode, model) {
