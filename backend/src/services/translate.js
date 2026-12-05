@@ -1,15 +1,18 @@
 // Turns the English text the owner types into Tamil, Telugu and Hindi,
 // so the dashboard only needs one language while the site still shows all four.
 //
-// Uses Google's free translate endpoint, the same one the "niks" sibling project
-// relies on successfully in production. The resilience against Google's rate limits
-// doesn't come from retrying hard inside a single call (that's what made saves slow
-// when the endpoint was failing) - it comes from content.js's background refresher,
-// which keeps retrying every 60 seconds, forever, completely decoupled from any
-// particular save or page visit, exactly like niks's translation scheduler.
+// Uses Google's free translate endpoint first, the same one the "niks" sibling
+// project relies on in production. In practice Google's endpoint can rate-limit
+// (429) an entire shared Render IP for extended periods, completely unrelated to
+// this site's own traffic - when that happens, MyMemory (a real public translation
+// API, not a reverse-engineered one, so it isn't affected by whatever is throttling
+// Google for this IP) is tried as a fallback before giving up. Content.js's
+// background refresher still retries every 60 seconds forever on top of this, for
+// whatever occasionally still fails both.
 import { transliterateProductName } from './product-names.js';
 import { lookupText, rememberText } from './translation-dictionary.js';
 const ENDPOINT = 'https://translate.googleapis.com/translate_a/single';
+const MYMEMORY_ENDPOINT = 'https://api.mymemory.translated.net/get';
 const TARGETS = ['ta', 'te', 'hi'];
 // Google keeps this marker intact, so several fields can travel in one request.
 const SEPARATOR = ' §§ ';
@@ -33,6 +36,19 @@ async function translateOnce(text, target) {
   return out;
 }
 
+async function translateViaMyMemory(text, target) {
+  const url = `${MYMEMORY_ENDPOINT}?${new URLSearchParams({ q: text, langpair: `en|${target}` })}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(9000) });
+  if (!res.ok) throw Object.assign(new Error(`MyMemory request failed (${res.status})`), { status: res.status });
+  const data = await res.json();
+  const out = String(data?.responseData?.translatedText ?? '').trim();
+  // MyMemory responds 200 with an in-body error message (no real translation) when it
+  // can't help either - responseStatus (sometimes a string, sometimes a number) is the
+  // real signal of success, not the HTTP status.
+  if (!out || Number(data?.responseStatus) !== 200) throw new Error('MyMemory came back empty');
+  return out;
+}
+
 // Kept short on purpose: a failed attempt no longer blocks a save (publish-translations.js
 // leaves the field in English and content.js's background refresher retries every 60s
 // forever), so there's no value in making a request wait long for a retry that's unlikely
@@ -52,7 +68,15 @@ async function translate(text, target) {
       await new Promise((r) => setTimeout(r, wait));
     }
   }
-  throw lastError;
+  // Google failed both attempts - a completely separate provider before giving up on
+  // this round. This is what actually recovers from a sustained Google rate-limit
+  // (429) on this IP, since MyMemory has its own, unrelated quota.
+  try {
+    return await translateViaMyMemory(text, target);
+  } catch (fallbackError) {
+    console.error(`[translate] ${target} MyMemory fallback also failed: ${fallbackError.message}`);
+    throw lastError;
+  }
 }
 
 /**
