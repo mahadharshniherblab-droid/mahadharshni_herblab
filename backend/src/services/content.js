@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { DEFAULT_CATALOGUE } from '../config/catalogue.js';
 import { storageMode, sheetsClient, SHEET_ID } from './sheets.js';
 import { createSettingsStore } from './settings-store.js';
-import { publishTranslations } from './publish-translations.js';
+import { publishTranslations, SKIP_TRANSLATION } from './publish-translations.js';
 import { NAME_MODE, transliterateProductName, productNameToAllLanguages } from './product-names.js';
 import { translateList, translateProductFields, translateProductNotes, toAllLanguages, pairToAllLanguages } from './translate.js';
 import { hydrateDictionaryOnce, snapshotDictionary, dictionaryDirty } from './translation-dictionary.js';
@@ -90,10 +90,19 @@ async function persist(next) {
 
 /** Applies `mutator` to a copy of the content and saves it. */
 let pendingWrite = Promise.resolve();
+// A save never calls Google at all anymore - not even a quick attempt. It only
+// compares the new English text against what was there before (cheap, synchronous,
+// no network) and, for anything that actually changed, reverts that one field to its
+// plain-English "incomplete" shape - never stale foreign text left over from before
+// the edit, and never a fabricated translation. The storefront still serves a real
+// translation to anyone reading in that gap via its own translate-on-read path
+// (translatedCatalogueView, translatedIngredientGroupsOf, translateSeasonalContent in
+// index.js), and the actual Google-backed translation happens moments later, fully
+// decoupled, via scheduleTranslationRefresh - matching niks exactly: the save
+// response never waits on translation, not even once.
 export function updateContent(mutator) {
   const write = pendingWrite.then(async () => {
     const previous = await (cloud ? readCloud() : getContent());
-    hydrateDictionaryOnce(previous.translationDictionary);
     const next = structuredClone(previous);
     mutator(next);
     await publishTranslations(next, {
@@ -101,10 +110,9 @@ export function updateContent(mutator) {
       products: productsOf(previous),
       ingredients: ingredientGroupsOf(previous),
       offers: offersOf(previous)
-    });
-    if (dictionaryDirty()) next.translationDictionary = snapshotDictionary();
+    }, SKIP_TRANSLATION);
     const saved = await persist(next);
-    scheduleTranslationRefresh(); // fire-and-forget - never blocks this save
+    scheduleTranslationRefresh(); // decoupled - the real translation happens here, right after
     return saved;
   });
   pendingWrite = write.catch(() => {});

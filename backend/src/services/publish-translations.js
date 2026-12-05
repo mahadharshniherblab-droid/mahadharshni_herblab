@@ -1,6 +1,20 @@
 import { translateProductFields, translateProductNotes, pairToAllLanguages, toAllLanguages } from './translate.js';
 import { NAME_MODE, transliterateProductName } from './product-names.js';
 
+// Used by content.js's save path to decide which fields *would* need translating,
+// without ever calling Google: a changed field is reverted to its plain-English,
+// "incomplete" shape (same shape a brand-new field has) rather than translated or
+// left showing stale foreign text from before the edit. The real translation runs a
+// moment later, fully decoupled, via scheduleTranslationRefresh - same split niks
+// uses (save responds instantly; translation always happens afterward, never inline).
+export const SKIP_TRANSLATION = {
+  translateProductFields: async () => ({ translated: false }),
+  translateProductNotes: async () => ({ translated: false }),
+  pairToAllLanguages: async () => ({ translated: false }),
+  toAllLanguages: async () => ({ translated: false }),
+  transliterateProductName: async () => ({ translated: false })
+};
+
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const englishText = value => String(value ?? '').split('|')[0].trim();
 const complete = (value) => ['en', 'ta', 'te', 'hi'].every(lang => value?.[lang]);
