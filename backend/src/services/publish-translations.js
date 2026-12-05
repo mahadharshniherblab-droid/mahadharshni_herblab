@@ -2,51 +2,71 @@ import { translateProductFields, translateProductNotes, pairToAllLanguages, toAl
 import { NAME_MODE, transliterateProductName } from './product-names.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const englishText = value => String(value ?? '').split('|')[0].trim();
 const complete = (value) => ['en', 'ta', 'te', 'hi'].every(lang => value?.[lang]);
-const requireTranslation = (result) => {
-  if (!result.translated) throw Object.assign(new Error('Automatic translation is temporarily unavailable. Nothing was changed. Please save again shortly.'), { status: 503 });
-  return result;
-};
 
-// Store translations with their English source, so a restart never regenerates published text.
+// A save should never fail just because the translation provider is briefly unavailable.
+// When a translation attempt doesn't succeed, we leave the field in its English-only form
+// (no ta/te/hi keys, or no "|"-joined string) instead of writing a fake "complete" result.
+// The read-side helpers in content.js (withTranslatedProduct, withTranslatedGroup,
+// translateSeasonalContent, etc.) already detect that incomplete shape and retranslate
+// it fresh on every request until it succeeds - so content silently catches up on its own,
+// the same way it already does for legacy English-only data.
 export async function publishTranslations(next, previous, translators = { translateProductFields, translateProductNotes, pairToAllLanguages, toAllLanguages, transliterateProductName }) {
   for (const product of next.products ?? []) {
     const old = previous.products?.find(p => p.id === product.id);
     if (same(product.i18n?.en, old?.i18n?.en) && complete(old?.i18n)) {
       product.i18n = structuredClone(old.i18n);
     } else if (!complete(product.i18n)) {
-      product.i18n = requireTranslation(await translators.translateProductFields(product.i18n?.en ?? {})).i18n;
+      const english = product.i18n?.en ?? {};
+      const result = await translators.translateProductFields(english);
+      product.i18n = result.translated ? result.i18n : { en: english };
     }
-    if (product.nameMode !== NAME_MODE || product.i18n.en.name !== old?.i18n?.en?.name) {
-      const names = requireTranslation(await translators.transliterateProductName(product.i18n.en.name));
-      for (const lang of ['ta', 'te', 'hi']) product.i18n[lang].name = names.values[lang];
-      product.nameMode = NAME_MODE;
+    if (complete(product.i18n) && (product.nameMode !== NAME_MODE || product.i18n.en.name !== old?.i18n?.en?.name)) {
+      const names = await translators.transliterateProductName(product.i18n.en.name);
+      if (names.translated) {
+        for (const lang of ['ta', 'te', 'hi']) product.i18n[lang].name = names.values[lang];
+        product.nameMode = NAME_MODE;
+      }
+      // else: leave nameMode stale so the storefront retries the name transliteration on next read.
     }
-    if (!same(product.notesI18n?.en, Object.fromEntries(['taxNote', 'shippingNote', 'size'].map(key => [key, String(product[key] ?? '').trim()]))) || !complete(product.notesI18n)) {
-      product.notesI18n = requireTranslation(await translators.translateProductNotes(product)).i18n;
+    const englishNotes = Object.fromEntries(['taxNote', 'shippingNote', 'size'].map(key => [key, String(product[key] ?? '').trim()]));
+    if (!same(product.notesI18n?.en, englishNotes) || !complete(product.notesI18n)) {
+      const result = await translators.translateProductNotes(product);
+      product.notesI18n = result.translated ? result.i18n : { en: englishNotes };
     }
   }
   for (const group of next.ingredients ?? []) {
     const oldGroup = previous.ingredients?.find(g => g.key === group.key);
     for (const field of ['productLabel', 'label']) {
       const value = group[field];
+      if (value && englishText(value) === englishText(oldGroup?.[field]) && oldGroup[field]?.includes('|')) {
+        group[field] = oldGroup[field];
+        continue;
+      }
       if (value && value !== oldGroup?.[field] && !value.includes('|')) {
         if (field === 'productLabel') {
-          const result = requireTranslation(await translators.transliterateProductName(value));
-          group[field] = [value, ...['ta', 'te', 'hi'].map(lang => result.values[lang])].join('|');
+          const result = await translators.transliterateProductName(value);
+          group[field] = result.translated ? [value, ...['ta', 'te', 'hi'].map(lang => result.values[lang])].join('|') : value;
         } else {
-          group[field] = requireTranslation(await translators.toAllLanguages(value)).value;
+          const result = await translators.toAllLanguages(value);
+          group[field] = result.translated ? result.value : value;
         }
       }
     }
     for (const entry of group.entries ?? []) {
       const old = oldGroup?.entries.find(e => e.key === entry.key);
+      if (old?.label?.includes('|') && englishText(entry.label) === englishText(old.label) && englishText(entry.description) === englishText(old.description)) {
+        entry.label = old.label;
+        entry.description = old.description;
+        continue;
+      }
       if (entry.label !== old?.label || entry.description !== old?.description) {
         const label = (entry.label ?? '').split('|')[0];
         const description = (entry.description ?? '').split('|')[0];
-        const result = requireTranslation(await translators.pairToAllLanguages(label, description));
-        entry.label = result.label;
-        entry.description = result.description;
+        const result = await translators.pairToAllLanguages(label, description);
+        entry.label = result.translated ? result.label : label;
+        entry.description = result.translated ? result.description : description;
       }
     }
   }
@@ -55,10 +75,14 @@ export async function publishTranslations(next, previous, translators = { transl
     const en = { title: item.title ?? '', message: item.message ?? '' };
     if (same(en, old?.i18n?.en) && complete(old?.i18n)) item.i18n = structuredClone(old.i18n);
     else if ((en.title || en.message) && !same(en, item.i18n?.en)) {
-      const result = requireTranslation(await translators.pairToAllLanguages(en.title, en.message));
-      const titles = result.label.split('|');
-      const messages = result.description.split('|');
-      item.i18n = Object.fromEntries(['en', 'ta', 'te', 'hi'].map((lang, i) => [lang, { title: titles[i] ?? '', message: messages[i] ?? '' }]));
+      const result = await translators.pairToAllLanguages(en.title, en.message);
+      if (result.translated) {
+        const titles = result.label.split('|');
+        const messages = result.description.split('|');
+        item.i18n = Object.fromEntries(['en', 'ta', 'te', 'hi'].map((lang, i) => [lang, { title: titles[i] ?? '', message: messages[i] ?? '' }]));
+      } else {
+        item.i18n = { en };
+      }
     }
   }
   return next;
