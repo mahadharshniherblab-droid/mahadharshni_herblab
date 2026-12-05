@@ -20,7 +20,6 @@ const MAX_IMAGE = 8 * 1024 * 1024;
 const MAX_VIDEO = 40 * 1024 * 1024;
 const MAX_MEDIA = 9;
 
-const TRANSLATION_NOTE = 'Type in English only — Tamil, Telugu and Hindi are translated automatically for customers.';
 
 function readFile(file) {
   return new Promise((resolve, reject) => {
@@ -134,7 +133,7 @@ export default function ProductEditor({ token, data, refresh, onExpired }) {
           <h2 className="admin-h2">Herbal products</h2>
           <p className="admin-hint">
             Add, edit or delete products, with each product&rsquo;s own price. Everything saved here appears on the home
-            page, the shop and the product pages. {TRANSLATION_NOTE}
+            page, the shop and the product pages.
           </p>
         </div>
         <button className="btn btn--gold" onClick={() => setAdding((open) => !open)}>
@@ -249,8 +248,6 @@ function AddProduct({ token, onSaved, onExpired }) {
   return (
     <form className="admin-card admin-product" onSubmit={save}>
       <h3 className="admin-h3">New product</h3>
-      <p className="admin-hint">{TRANSLATION_NOTE}</p>
-
       <div className="admin-product__top">
         <MediaBox items={items} onChange={setItems} token={token} onError={setError} />
         <div className="admin-product__fields">
@@ -357,9 +354,7 @@ function ProductForm({ product, token, refresh, onExpired }) {
         }
       }, token);
       await refresh();
-      setStatus(result.translated
-        ? 'Saved and translated. Reload the website to see the change.'
-        : 'Saved. Automatic translation did not fully succeed - some languages may still show English. Try saving again in a minute.');
+      setStatus('Saved. Reload the website to see the change.');
     } catch (e) {
       if (e.status === 401) return onExpired();
       setError(e.message);

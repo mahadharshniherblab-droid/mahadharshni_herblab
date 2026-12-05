@@ -17,9 +17,9 @@ export default function IngredientEditor({ token, data, refresh, onExpired }) {
         <div>
           <h2 className="admin-h2">Herbal ingredients</h2>
           <p className="admin-hint">
-            The herbs listed under “Our Ingredients” on the home page. Type in English only — Tamil, Telugu and
-            Hindi are translated automatically. To add another ingredient to a product already listed below, open
-            that product and use its own “+” button — “New topic” here is only for a product that isn’t listed yet.
+            The herbs listed under “Our Ingredients” on the home page. To add another ingredient to a product
+            already listed below, open that product and use its own “+” button — “New topic” here is only
+            for a product that isn’t listed yet.
           </p>
         </div>
         <button className="btn btn--gold" onClick={() => { setAdding((open) => !open); setAddingToGroup(null); }}>
@@ -90,7 +90,7 @@ function AddIngredientToGroup({ token, group, onSaved, onExpired }) {
     setBusy(true); setStatus(''); setError('');
     try {
       const result = await adminCreateIngredient({ group: group.product, name, description, image }, token);
-      setStatus(result.translated ? 'Added and translated.' : 'Added. Automatic translation did not fully succeed - some languages may still show English. Try saving again in a minute.');
+      setStatus('Added.');
       setName(''); setDescription(''); setImage('');
       await onSaved();
     } catch (e) {
@@ -137,7 +137,7 @@ function GroupKind({ group, token, refresh, onExpired }) {
     try {
       const result = await adminSaveIngredientGroup(group.key, { label }, token);
       await refresh();
-      setStatus(result.translated ? 'Saved and translated.' : 'Saved.');
+      setStatus('Saved.');
     } catch (e) {
       if (e.status === 401) return onExpired();
       setError(e.message);
@@ -172,7 +172,7 @@ function AddIngredient({ token, groups, onSaved, onExpired }) {
     setBusy(true); setStatus(''); setError('');
     try {
       const result = await adminCreateIngredient({ group, groupLabel, name, description, image }, token);
-      setStatus(result.translated ? 'Added and translated.' : 'Added. Automatic translation did not fully succeed - some languages may still show English. Try saving again in a minute.');
+      setStatus('Added.');
       setName(''); setDescription(''); setImage(''); setGroupLabel('');
       await onSaved();
     } catch (e) {
@@ -233,7 +233,7 @@ function IngredientForm({ group, entry, token, refresh, onExpired }) {
     try {
       const result = await adminSaveIngredient(group, entry.key, { name, description, image }, token);
       await refresh();
-      setStatus(result.translated ? 'Saved and translated.' : 'Saved. Automatic translation did not fully succeed - some languages may still show English. Try saving again in a minute.');
+      setStatus('Saved.');
     } catch (e) {
       if (e.status === 401) return onExpired();
       setError(e.message);

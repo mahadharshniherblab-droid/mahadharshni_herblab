@@ -4,9 +4,8 @@ import cors from 'cors';
 import { quoteOrder } from './services/pricing.js';
 import { appendRow, updatePendingOrder, readRows, hasPaidOrder, storageMode } from './services/sheets.js';
 import {
-  getContent, contentStorageMode, translateSeasonalContent, herbalDataOf,
-  catalogueView, cheapestPricing, topOfferPercent, topOfferView, translatedCatalogueView, translatedIngredientGroupsOf, shippingSettingsOf,
-  scheduleTranslationRefresh
+  getContent, contentStorageMode, seasonalContent, herbalDataOf,
+  catalogueView, cheapestPricing, topOfferPercent, topOfferView, ingredientGroupsOf, shippingSettingsOf
 } from './services/content.js';
 import { adminRouter } from './routes/admin.js';
 import { paymentRouter } from './routes/payments.js';
@@ -57,11 +56,6 @@ app.get('/api/content', async (_req, res, next) => {
   try {
     const content = await getContent();
     const pricing = cheapestPricing(content);
-    const [catalogue, ingredientGroups, seasonal] = await Promise.all([
-      translatedCatalogueView(content),
-      translatedIngredientGroupsOf(content),
-      translateSeasonalContent(content)
-    ]);
     res.json({
       pricing,
       effectivePricing: pricing,
@@ -69,9 +63,9 @@ app.get('/api/content', async (_req, res, next) => {
       herbalData: herbalDataOf(content),
       about: content.about ?? null,
       shippingSettings: shippingSettingsOf(content),
-      catalogue,
-      ingredientGroups,
-      ...seasonal
+      catalogue: catalogueView(content),
+      ingredientGroups: ingredientGroupsOf(content),
+      ...seasonalContent(content)
     });
   } catch (e) { next(e); }
 });
@@ -189,8 +183,4 @@ app.use((err, _req, res, _next) => {
 const port = Number(process.env.PORT ?? 5000);
 app.listen(port, () => {
   console.log(`Herblab API on http://localhost:${port} (storage: ${storageMode})`);
-  // Picks up anything left untranslated from before this deploy/restart (e.g. a save
-  // that went through while the translation provider was down) and keeps retrying
-  // every 60s until it's caught up - see content.js's background refresher.
-  scheduleTranslationRefresh();
 });

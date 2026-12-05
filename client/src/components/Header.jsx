@@ -19,14 +19,12 @@ const LINKS = [
 ];
 
 export default function Header() {
-  const { t, lang, setLang, languages } = useLang();
+  const { t, lang } = useLang();
   const { cartCount } = useStore();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const adminRef = useRef(null);
-  const [langOpen, setLangOpen] = useState(false);
-  const langRef = useRef(null);
   const [section, setSection] = useState('home');
   const [bump, setBump] = useState(false);
   const firstCount = useRef(true);
@@ -40,7 +38,6 @@ export default function Header() {
   // Opening search closes the other menus, so only one panel is ever open.
   const toggleSearch = () => {
     setOpen(false);
-    setLangOpen(false);
     setAdminOpen(false);
     setSearchOpen((isOpen) => !isOpen);
   };
@@ -68,19 +65,6 @@ export default function Header() {
       document.removeEventListener('keydown', onKey);
     };
   }, [adminOpen]);
-
-  // Close the language menu on an outside click or Escape
-  useEffect(() => {
-    if (!langOpen) return;
-    const onDown = (event) => { if (!langRef.current?.contains(event.target)) setLangOpen(false); };
-    const onKey = (event) => { if (event.key === 'Escape') setLangOpen(false); };
-    document.addEventListener('pointerdown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [langOpen]);
 
   // Bounce the cart icon whenever something is added
   useEffect(() => {
@@ -156,22 +140,9 @@ export default function Header() {
             </Link>
           ))}
 
-          {/* Phones keep the header row short: theme, language and admin live in this menu */}
+          {/* Phones keep the header row short: theme and admin live in this menu */}
           <div className="nav__tools">
             <ThemeToggle row />
-            <div className="nav__tool-row">
-              <span className="nav__tool-label">{t('header.language')}</span>
-              <select
-                className="nav__lang-select"
-                value={lang}
-                aria-label={t('header.language')}
-                onChange={(event) => { setLang(event.target.value); close(); }}
-              >
-                {languages.map((l) => (
-                  <option key={l.code} value={l.code}>{l.short} · {l.label}</option>
-                ))}
-              </select>
-            </div>
             <Link to="/admin" className="nav__admin" onClick={close}>{t('header.adminLogin')}</Link>
           </div>
         </nav>
@@ -189,35 +160,6 @@ export default function Header() {
               <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
             </svg>
           </button>
-
-          <div className="lang-menu-wrap" ref={langRef}>
-            <button
-              type="button"
-              className={'lang-btn' + (langOpen ? ' is-open' : '')}
-              aria-label={t('header.language')}
-              aria-haspopup="listbox"
-              aria-expanded={langOpen}
-              onClick={() => setLangOpen((isOpen) => !isOpen)}
-            >
-              {languages.find((l) => l.code === lang)?.short}
-            </button>
-            {langOpen && (
-              <div className="lang-menu" role="listbox">
-                {languages.map((l) => (
-                  <button
-                    key={l.code}
-                    type="button"
-                    role="option"
-                    aria-selected={l.code === lang}
-                    className={'lang-menu__item' + (l.code === lang ? ' is-active' : '')}
-                    onClick={() => { setLang(l.code); setLangOpen(false); }}
-                  >
-                    {l.short} · {l.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
 
           <ThemeToggle />
 

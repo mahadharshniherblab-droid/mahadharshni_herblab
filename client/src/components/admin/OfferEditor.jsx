@@ -41,9 +41,7 @@ function OfferForm({ current = {}, token, refresh, onExpired }) {
     try {
       const result = await adminSaveOffer(id, { title, message, image, from, to, percent: Number(percent) }, token);
       await refresh();
-      setStatus(result?.translated === false
-        ? 'Offer saved. Automatic translation did not fully succeed - some languages may still show English.'
-        : 'Offer saved and translated. It shows on the home page between these dates.');
+      setStatus('Offer saved. It shows on the home page between these dates.');
     } catch (e) {
       if (e.status === 401) return onExpired();
       setError(e.message);

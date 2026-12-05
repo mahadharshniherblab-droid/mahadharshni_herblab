@@ -197,9 +197,7 @@ adminRouter.post('/products', requireAdmin, async (req, res, next) => {
       : [];
     const taxNote = text(req.body?.taxNote, 160);
     const shippingNote = text(req.body?.shippingNote, 160);
-    // English input is translated and saved atomically by updateContent.
     const i18n = { en: fields };
-    const translated = true;
     const fallbackPricing = productPricing({}, content);
     const priceInput = Math.round(Number(req.body?.price));
     const product = {
@@ -222,7 +220,7 @@ adminRouter.post('/products', requireAdmin, async (req, res, next) => {
     const saved = await updateContent((draft) => {
       draft.products = [...catalogue, product];
     });
-    res.status(201).json({ ok: true, product, translated, catalogue: productsOf(saved) });
+    res.status(201).json({ ok: true, product, catalogue: productsOf(saved) });
   } catch (e) { next(e); }
 });
 
@@ -284,8 +282,6 @@ adminRouter.put('/products/:id', requireAdmin, async (req, res, next) => {
       else delete next_.gallery;
     }
 
-    // English input is translated and saved atomically by updateContent.
-    let translated = true;
     if (body.i18n && typeof body.i18n === 'object') {
       const fields = i18nFromBody(body.i18n.en ?? body.i18n);
       if (!fields.name) return res.status(400).json({ error: 'Please give the product a name.' });
@@ -295,7 +291,7 @@ adminRouter.put('/products/:id', requireAdmin, async (req, res, next) => {
     const saved = await updateContent((draft) => {
       draft.products = catalogue.map((p) => (p.id === id ? next_ : p));
     });
-    res.json({ ok: true, product: next_, translated, catalogue: productsOf(saved) });
+    res.json({ ok: true, product: next_, catalogue: productsOf(saved) });
   } catch (e) { next(e); }
 });
 
@@ -330,7 +326,6 @@ adminRouter.post('/ingredients', requireAdmin, async (req, res, next) => {
       group = {
         key: slugify(groupName),
         product: groupName,
-        // English input is translated and saved atomically by updateContent.
         productLabel: groupName,
         order: groups.length,
         entries: []
@@ -357,7 +352,6 @@ adminRouter.post('/ingredients', requireAdmin, async (req, res, next) => {
     const saved = await updateContent((draft) => { draft.ingredients = groups; });
     res.status(201).json({
       ok: true,
-      translated: true,
       ingredientGroups: ingredientGroupsOf(saved)
     });
   } catch (e) { next(e); }
@@ -371,12 +365,11 @@ adminRouter.put('/ingredient-groups/:key', requireAdmin, async (req, res, next) 
     if (!group) return res.status(404).json({ error: 'Unknown ingredient group.' });
 
     const label = text(req.body?.label, 80);
-    // English input is translated and saved atomically by updateContent.
     group.label = label;
     group.updatedAt = new Date().toISOString();
 
     const saved = await updateContent((draft) => { draft.ingredients = groups; });
-    res.json({ ok: true, translated: true, ingredientGroups: ingredientGroupsOf(saved) });
+    res.json({ ok: true, ingredientGroups: ingredientGroupsOf(saved) });
   } catch (e) { next(e); }
 });
 
@@ -393,7 +386,6 @@ adminRouter.put('/ingredients/:group/:key', requireAdmin, async (req, res, next)
     if (!name) return res.status(400).json({ error: 'Please give the ingredient a name.' });
 
     const description = typeof req.body?.description === 'string' ? text(req.body.description, 1200) : null;
-    // English input is translated and saved atomically by updateContent.
     entry.label = name;
     if (description !== null) entry.description = description;
     if (typeof req.body?.image === 'string') entry.image = text(req.body.image, 600);
@@ -402,7 +394,6 @@ adminRouter.put('/ingredients/:group/:key', requireAdmin, async (req, res, next)
     const saved = await updateContent((draft) => { draft.ingredients = groups; });
     res.json({
       ok: true,
-      translated: true,
       ingredientGroups: ingredientGroupsOf(saved)
     });
   } catch (e) { next(e); }
@@ -443,7 +434,6 @@ adminRouter.put(['/offers/:id', '/offer'], requireAdmin, async (req, res, next) 
       return res.status(400).json({ error: 'Enter the offer percentage (1 to 90).' });
     }
 
-    // English input is translated and saved atomically by updateContent.
     const content = await updateContent((draft) => {
       const offers = offersOf(draft);
       const id = req.params.id ?? 'legacy';
@@ -454,7 +444,7 @@ adminRouter.put(['/offers/:id', '/offer'], requireAdmin, async (req, res, next) 
       draft.offers = offers;
       delete draft.offer;
     });
-    res.json({ ok: true, translated: true, ...seasonalContent(content) });
+    res.json({ ok: true, ...seasonalContent(content) });
   } catch (e) { next(e); }
 });
 

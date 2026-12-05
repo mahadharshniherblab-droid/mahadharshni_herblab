@@ -8,7 +8,6 @@ Online store for **Ortho-G Pain Relief Roll-On (50 ml)**, **Keshdharshni Herbal 
 |---|---|
 | Regular price (MRP) | ₹399 per product |
 | First-order price | ₹199 per product |
-| Languages | English, தமிழ், తెలుగు, हिन्दी |
 
 ## What's in this version (Phases 1–2: foundation + storefront)
 
@@ -16,7 +15,7 @@ Online store for **Ortho-G Pain Relief Roll-On (50 ml)**, **Keshdharshni Herbal 
 - Shop page and a detail page for each product (benefits, how to use, caution)
 - Cart with quantity controls and a price summary worked out by the server
 - About and Contact pages (enquiries are saved to Google Sheets)
-- Language switcher (remembers the choice), mobile-friendly layout
+- Mobile-friendly layout
 
 Razorpay Standard Checkout is integrated with server-side order creation and payment verification. See payment setup below before accepting payments.
 
@@ -62,7 +61,7 @@ Without Google Sheets keys the API keeps data in memory, which is fine for tryin
 | To change… | Edit |
 |---|---|
 | Prices / offer rule | `backend/.env` |
-| Product text in any language | `client/src/data/products.js` |
+| Product text | `client/src/data/products.js` |
 | Menu, buttons and page text | `client/src/i18n/translations.js` |
 | Logo / intro video / product photos | `client/public/media/` (keep the same file names) |
 | Per-language promo image | add e.g. `public/media/ta/byewart.jpg`, then add `ta: '/media/ta/byewart.jpg'` to that product's `images` |
@@ -70,7 +69,7 @@ Without Google Sheets keys the API keeps data in memory, which is fine for tryin
 
 > The logo is a still taken from the intro video for now. Replace `client/public/media/logo.png` with the original logo file (square PNG, transparent background) when you have it.
 
-> Please have a native speaker check the Tamil, Telugu and Hindi text, and confirm the product claims, usage directions and caution notes against your labels and AYUSH licence before launch.
+> Please confirm the product claims, usage directions and caution notes against your labels and AYUSH licence before launch.
 
 
 ## Netlify frontend and Render API
@@ -116,3 +115,4 @@ To test, start both servers above, add a product, enter delivery details, and cl
 Retries reuse the saved provider order. If a browser callback is lost, **Check payment / retry** checks Razorpay for a captured payment before opening another modal. This integration does not include background webhook reconciliation: if the customer never returns, review the Razorpay dashboard before fulfilment. Writes are serialized within a single backend process, consistent with the existing Sheets storage; do not run independent backend writers against the same sheet.
 
 Deploy both client and backend. Keep the existing Netlify API proxy. For real payments, activate your Razorpay account and replace the test pair with a live pair on Render; restart the backend and create a fresh checkout. Never put the secret in Netlify frontend variables, source code, or Git. Rotate keys shared outside your secret storage before production use.
+
