@@ -100,10 +100,113 @@ export function updateContent(mutator) {
       ingredients: ingredientGroupsOf(previous),
       offers: offersOf(previous)
     });
-    return persist(next);
+    const saved = await persist(next);
+    scheduleTranslationRefresh(); // fire-and-forget - never blocks this save
+    return saved;
   });
   pendingWrite = write.catch(() => {});
   return write;
+}
+
+// --- Background translation refresher -------------------------------------------
+//
+// A save never waits on translation anymore (publish-translations.js leaves a field
+// in English rather than throwing when a translation attempt fails). This refresher
+// is what actually heals that gap: it runs once at server startup and again after
+// every successful save, and whenever anything is still untranslated it keeps
+// retrying every 60 seconds, forever, completely independent of any particular
+// request or site visit - the same self-healing loop the "niks" sibling project
+// already runs successfully in production.
+const TRANSLATION_RETRY_MS = 60000;
+const refresh = { running: null, retryTimer: null, stopped: false };
+
+const i18nComplete = (value) => ['en', 'ta', 'te', 'hi'].every((lang) => value?.[lang]);
+
+function hasIncompleteTranslations(view) {
+  const products = (view.products ?? []).some((p) =>
+    !i18nComplete(p.i18n) || !i18nComplete(p.notesI18n) || p.nameMode !== NAME_MODE);
+  const ingredients = (view.ingredients ?? []).some((g) =>
+    (g.productLabel && !g.productLabel.includes('|')) ||
+    (g.label && !g.label.includes('|')) ||
+    (g.entries ?? []).some((e) => (e.label && !e.label.includes('|')) || (e.description && !e.description.includes('|'))));
+  const offers = (view.offers ?? []).some((o) => (o.title || o.message) && !i18nComplete(o.i18n));
+  const about = view.about && (view.about.title || view.about.message) && !i18nComplete(view.about.i18n);
+  return products || ingredients || offers || !!about;
+}
+
+// publish-translations.js only retranslates a field when it looks "changed" versus
+// the baseline it's given - for products that's self-contained (it just checks the
+// field is incomplete), but for ingredient fields it compares against the *previous*
+// value, while offers/about compare against their *own* currently-stored i18n. Since
+// a refresh pass has no real "previous" (nothing was just edited), this blanks
+// whichever comparison target needs to look different so the retry actually fires:
+// - ingredients: blank the stale value only in `baseline` (the "previous" argument) -
+//   `draft`'s own value must stay intact, since for groups/entries it's the only
+//   place the real English text lives.
+// - offers/about: blank the incomplete `i18n` in `draft` itself (its title/message
+//   stay intact as the real source text) - that's what that check reads instead.
+// Already-complete fields are left untouched in both, so they're carried forward
+// with no extra API calls.
+function blankBaseline(view) {
+  for (const group of view.ingredients ?? []) {
+    for (const field of ['productLabel', 'label']) {
+      if (group[field] && !group[field].includes('|')) group[field] = undefined;
+    }
+    for (const entry of group.entries ?? []) {
+      if (entry.label && !entry.label.includes('|')) entry.label = undefined;
+      if (entry.description && !entry.description.includes('|')) entry.description = undefined;
+    }
+  }
+  for (const item of [...(view.offers ?? []), ...(view.about ? [view.about] : [])]) {
+    if (!i18nComplete(item.i18n)) item.i18n = undefined;
+  }
+}
+function blankDraftSelfReference(view) {
+  for (const item of [...(view.offers ?? []), ...(view.about ? [view.about] : [])]) {
+    if (!i18nComplete(item.i18n)) item.i18n = undefined;
+  }
+}
+
+async function runTranslationRefresh() {
+  const current = await (cloud ? readCloud() : getContent());
+  const view = {
+    ...current,
+    products: productsOf(current),
+    ingredients: ingredientGroupsOf(current),
+    offers: offersOf(current)
+  };
+  const draft = structuredClone(view);
+  const baseline = structuredClone(view);
+  blankBaseline(baseline);
+  blankDraftSelfReference(draft);
+  await publishTranslations(draft, baseline);
+
+  const changed = JSON.stringify(draft) !== JSON.stringify(view);
+  if (changed) {
+    const next = { ...current };
+    if (current.products) next.products = draft.products;
+    if (current.ingredients) next.ingredients = draft.ingredients;
+    if (current.offers) next.offers = draft.offers;
+    else if (current.offer && draft.offers[0]) next.offer = { ...current.offer, i18n: draft.offers[0].i18n };
+    if (current.about) next.about = draft.about;
+    await persist(next);
+  }
+  return hasIncompleteTranslations(draft);
+}
+
+export function scheduleTranslationRefresh() {
+  if (refresh.stopped || refresh.running) return;
+  clearTimeout(refresh.retryTimer);
+  refresh.retryTimer = null;
+  refresh.running = runTranslationRefresh()
+    .catch((error) => { console.error('[content] translation refresh failed:', error.message); return true; })
+    .then((incomplete) => {
+      refresh.running = null;
+      if (incomplete && !refresh.stopped) {
+        refresh.retryTimer = setTimeout(scheduleTranslationRefresh, TRANSLATION_RETRY_MS);
+        refresh.retryTimer.unref?.();
+      }
+    });
 }
 
 export function offersOf(content) {

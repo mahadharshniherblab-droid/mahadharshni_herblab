@@ -1,17 +1,113 @@
-// Translate descriptions and ingredient names by meaning; product names use a separate mode.
+// Turns the English text the owner types into Tamil, Telugu and Hindi,
+// so the dashboard only needs one language while the site still shows all four.
+//
+// Uses Google's free translate endpoint, the same one the "niks" sibling project
+// relies on successfully in production. The resilience against Google's rate limits
+// doesn't come from retrying hard inside a single call (that's what made saves slow
+// when the endpoint was failing) - it comes from content.js's background refresher,
+// which keeps retrying every 60 seconds, forever, completely decoupled from any
+// particular save or page visit, exactly like niks's translation scheduler.
 import { transliterateProductName } from './product-names.js';
-import { convertText } from './openai-translation.js';
+const ENDPOINT = 'https://translate.googleapis.com/translate_a/single';
 const TARGETS = ['ta', 'te', 'hi'];
+// Google keeps this marker intact, so several fields can travel in one request.
+const SEPARATOR = ' §§ ';
 
-export async function translateList(items) {
-  const list = (items ?? []).map(item => String(item ?? '').trim());
-  if (!list.some(Boolean)) return { ta: list, te: list, hi: list, translated: false };
-  try {
-    return { ...await convertText(list, 'meaning'), translated: true };
-  } catch (error) {
-    console.error('[translate]', error.message);
-    return { ta: [...list], te: [...list], hi: [...list], translated: false };
+// Google's free endpoint frequently returns 403 to requests with no browser-like
+// headers (common from server/datacenter IPs such as Render). A realistic
+// User-Agent/Accept-Language fixes most of those rejections.
+const BROWSER_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+  'Accept-Language': 'en-US,en;q=0.9',
+  Referer: 'https://translate.google.com/'
+};
+
+async function translateOnce(text, target) {
+  const url = `${ENDPOINT}?client=gtx&sl=en&tl=${target}&dt=t&q=${encodeURIComponent(text)}`;
+  const res = await fetch(url, { headers: BROWSER_HEADERS, signal: AbortSignal.timeout(9000) });
+  if (!res.ok) throw Object.assign(new Error(`Translation request failed (${res.status})`), { status: res.status });
+  const data = await res.json();
+  const out = (data?.[0] ?? []).map((part) => part?.[0] ?? '').join('').trim();
+  if (!out) throw new Error('Translation came back empty');
+  return out;
+}
+
+// Kept short on purpose: a failed attempt no longer blocks a save (publish-translations.js
+// leaves the field in English and content.js's background refresher retries every 60s
+// forever), so there's no value in making a request wait long for a retry that's unlikely
+// to succeed any sooner. One quick retry smooths over a one-off blip; a sustained block
+// is left for the background refresher instead.
+const RETRY_DELAYS_MS = [700];
+async function translate(text, target) {
+  let lastError;
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      return await translateOnce(text, target);
+    } catch (error) {
+      lastError = error;
+      if (attempt === RETRY_DELAYS_MS.length) break;
+      const wait = RETRY_DELAYS_MS[attempt];
+      console.error(`[translate] ${target} attempt ${attempt + 1} failed: ${error.message} - retrying in ${wait}ms`);
+      await new Promise((r) => setTimeout(r, wait));
+    }
   }
+  throw lastError;
+}
+
+/**
+ * Translates a list of English strings into Tamil, Telugu and Hindi.
+ * Each target language is attempted independently, so one language failing
+ * (e.g. a transient block from the translation endpoint) doesn't also discard
+ * languages that succeeded. Any language that still fails falls back to the
+ * English list for that language only - content.js's background refresher
+ * will pick it up and retry on its own 60-second cycle.
+ * @returns {Promise<{ta:string[], te:string[], hi:string[], translated:boolean}>}
+ */
+export async function translateList(items) {
+  const list = (items ?? []).map((item) => String(item ?? '').trim());
+  const nonEmpty = list.map((text, index) => ({ text, index })).filter((entry) => entry.text);
+  if (!nonEmpty.length) return { ta: list, te: list, hi: list, translated: false };
+
+  const joined = nonEmpty.map((entry) => entry.text).join(SEPARATOR);
+  const result = {};
+  let succeeded = 0;
+
+  await Promise.all(TARGETS.map(async (lang) => {
+    const out = [...list];
+    let langOk = false;
+    try {
+      const text = await translate(joined, lang);
+      const parts = text.split(/§§/).map((part) => part.trim());
+      if (parts.length === nonEmpty.length && parts.every(Boolean)) {
+        nonEmpty.forEach((entry, i) => { out[entry.index] = parts[i]; });
+        langOk = true;
+      } else {
+        throw new Error(`Delimiter mismatch (${parts.length} vs ${nonEmpty.length})`);
+      }
+    } catch (error) {
+      if (nonEmpty.length > 1 && error.message.startsWith('Delimiter mismatch')) {
+        try {
+          const singleResults = await Promise.all(nonEmpty.map(entry => translate(entry.text, lang)));
+          nonEmpty.forEach((entry, i) => { out[entry.index] = singleResults[i]; });
+          langOk = true;
+        } catch (singleError) {
+          console.error(`[translate] ${lang} falling back to English:`, singleError.message);
+        }
+      } else {
+        console.error(`[translate] ${lang} falling back to English:`, error.message);
+      }
+    }
+    result[lang] = out;
+    if (langOk) succeeded += 1;
+  }));
+
+  // "translated" means every language came through - this is what gates whether the
+  // result gets written as complete. A partial result (some languages translated, one
+  // didn't) still keeps whichever languages succeeded in `result`, but is reported as
+  // untranslated so publish-translations.js leaves the field incomplete and the
+  // background refresher tries again rather than the gap going unnoticed.
+  result.translated = succeeded === TARGETS.length;
+  return result;
 }
 
 /** English fields a product carries; the rest (price, images, etc.) aren't translated. */

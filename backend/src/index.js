@@ -5,7 +5,8 @@ import { quoteOrder } from './services/pricing.js';
 import { appendRow, updatePendingOrder, readRows, hasPaidOrder, storageMode } from './services/sheets.js';
 import {
   getContent, contentStorageMode, translateSeasonalContent, herbalDataOf,
-  catalogueView, cheapestPricing, topOfferPercent, topOfferView, translatedCatalogueView, translatedIngredientGroupsOf, shippingSettingsOf
+  catalogueView, cheapestPricing, topOfferPercent, topOfferView, translatedCatalogueView, translatedIngredientGroupsOf, shippingSettingsOf,
+  scheduleTranslationRefresh
 } from './services/content.js';
 import { adminRouter } from './routes/admin.js';
 import { paymentRouter } from './routes/payments.js';
@@ -186,4 +187,10 @@ app.use((err, _req, res, _next) => {
 });
 
 const port = Number(process.env.PORT ?? 5000);
-app.listen(port, () => console.log(`Herblab API on http://localhost:${port} (storage: ${storageMode})`));
+app.listen(port, () => {
+  console.log(`Herblab API on http://localhost:${port} (storage: ${storageMode})`);
+  // Picks up anything left untranslated from before this deploy/restart (e.g. a save
+  // that went through while the translation provider was down) and keeps retrying
+  // every 60s until it's caught up - see content.js's background refresher.
+  scheduleTranslationRefresh();
+});
